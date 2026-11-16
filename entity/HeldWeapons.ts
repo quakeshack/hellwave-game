@@ -37,6 +37,9 @@ for (const [weapon, playerModel] of heldWeaponModels) {
  */
 const viewModels: ReadonlyMap<WeaponConfigKey, string> = new Map<WeaponConfigKey, string>([
   [items.IT_SHOTGUN, 'progs/v_shot.iqm'],
+  [items.IT_SUPER_SHOTGUN, 'progs/v_shot2.iqm'],
+  [items.IT_GRENADE_LAUNCHER, 'progs/v_rock.iqm'],
+  [items.IT_ROCKET_LAUNCHER, 'progs/v_rock2.iqm'],
 ]);
 
 for (const [weapon, viewModel] of viewModels) {

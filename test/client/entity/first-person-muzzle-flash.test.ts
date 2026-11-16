@@ -11,6 +11,7 @@ await import('../../../../id1/GameAPI.ts');
 
 const { FirstPersonMuzzleFlash } = await import('../../../client/entity/FirstPersonMuzzleFlash.ts');
 const { weaponConfig } = await import('../../../../id1/entity/Weapons.ts');
+const { muzzleFlashFamilies } = await import('../../../client/entity/MuzzleFlash.ts');
 const { items } = await import('../../../Defs.ts');
 await import('../../../entity/HeldWeapons.ts');
 
@@ -155,10 +156,22 @@ void describe('FirstPersonMuzzleFlash', () => {
 });
 
 void describe('the weapon table of Hellwave', () => {
-  void test('the shotgun has a skeletal view model, the other weapons keep the ones of id1', () => {
-    assert.equal(weaponConfig.get(items.IT_SHOTGUN)?.viewModel, 'progs/v_shot.iqm');
+  const skeletal = {
+    [items.IT_SHOTGUN]: 'progs/v_shot.iqm',
+    [items.IT_SUPER_SHOTGUN]: 'progs/v_shot2.iqm',
+    [items.IT_GRENADE_LAUNCHER]: 'progs/v_rock.iqm',
+    [items.IT_ROCKET_LAUNCHER]: 'progs/v_rock2.iqm',
+  } as const;
 
-    for (const weapon of [items.IT_AXE, items.IT_SUPER_SHOTGUN, items.IT_NAILGUN, items.IT_SUPER_NAILGUN, items.IT_GRENADE_LAUNCHER, items.IT_ROCKET_LAUNCHER, items.IT_LIGHTNING] as const) {
+  void test('the weapons that have a skeletal view model use it, and every one of them has a flash', () => {
+    for (const [weapon, model] of Object.entries(skeletal)) {
+      assert.equal(weaponConfig.get(Number(weapon) as keyof typeof skeletal)?.viewModel, model);
+      assert.ok(muzzleFlashFamilies[model], `${model} has no flash`);
+    }
+  });
+
+  void test('the other weapons keep the view models of id1', () => {
+    for (const weapon of [items.IT_AXE, items.IT_NAILGUN, items.IT_SUPER_NAILGUN, items.IT_LIGHTNING] as const) {
       assert.match(weaponConfig.get(weapon)?.viewModel ?? '', /^progs\/v_\w+\.mdl$/, `weapon ${weapon}`);
     }
   });

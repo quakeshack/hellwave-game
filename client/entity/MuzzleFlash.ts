@@ -13,7 +13,11 @@ const VARIANTS = 3;
  * A weapon model that is not listed gets no flash sprite, only the light.
  */
 export const muzzleFlashFamilies: Readonly<Record<string, string>> = {
-  'progs/v_shot.iqm': 'star_shotgun', // first person
+  // first person
+  'progs/v_shot.iqm': 'star_shotgun',
+  'progs/v_shot2.iqm': 'star_shotgun',
+  'progs/v_rock.iqm': 'star_rifle',
+  'progs/v_rock2.iqm': 'star_shotgun',
   'progs/p_shot1.iqm': 'star_shotgun',
   'progs/p_shot.iqm': 'star_shotgun',
   'progs/p_nail.iqm': 'star_smg',
