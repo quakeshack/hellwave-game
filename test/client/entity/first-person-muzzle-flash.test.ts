@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+
+import { ClientEdict } from '../../../../../engine/client/ClientEntities.ts';
+import { BaseModel } from '../../../../../engine/common/model/BaseModel.ts';
+import Vector from '../../../../../shared/Vector.ts';
+import { createInertEngineApi } from '../../../../../../test/support/entityMocks.ts';
+import { asClientEngineAPI } from '../../../../id1/test/client/fixtures.ts';
+
+await import('../../../../id1/GameAPI.ts');
+
+const { FirstPersonMuzzleFlash } = await import('../../../client/entity/FirstPersonMuzzleFlash.ts');
+const { weaponConfig } = await import('../../../../id1/entity/Weapons.ts');
+const { items } = await import('../../../Defs.ts');
+await import('../../../entity/HeldWeapons.ts');
+
+const LOCAL_PLAYER = 7;
+
+/**
+ * @param modelName What the view model shows, `null` for no view model entity at all.
+ * @returns A client engine with a local player and a view model, and what the flashes were attached to.
+ */
+function createSetup(modelName: string | null = 'progs/v_shot.iqm') {
+  const clock = { time: 100, frametime: 0.016, entityNum: LOCAL_PLAYER };
+  const player = new ClientEdict(LOCAL_PLAYER);
+  const other = new ClientEdict(3);
+  const viewmodel = new ClientEdict(-1);
+  const attachments: Array<{ parent: unknown; tag: string | null }> = [];
+
+  viewmodel.model = modelName === null ? null : new BaseModel(modelName);
+
+  const engine = asClientEngineAPI(createInertEngineApi({
+    CL: clock,
+    ModForName: (name: string) => new BaseModel(name),
+    GetSequenceDuration: () => 0.2,
+    GetViewmodelEntity: () => (modelName === null ? null : viewmodel),
+    GetEntities: function* (filter: ((entity: ClientEdict) => boolean) | null = null) {
+      for (const entity of [other, player]) {
+        if (!filter || filter(entity)) {
+          yield entity;
+        }
+      }
+    },
+    SpawnClientEntity: () => ({
+      origin: new Vector(),
+      angles: new Vector(),
+      model: null,
+      setAttachment: (parent: unknown, tag: string | null) => { attachments.push({ parent, tag }); },
+      spawn: () => {},
+    }),
+  }));
+
+  return { engine, clock, player, other, viewmodel, attachments };
+}
+
+/**
+ * What the engine does when it reads an update that sets the muzzle flash bit.
+ * @param entity The entity that fired.
+ * @param clock The client clock.
+ */
+function shoot(entity: ClientEdict, clock: { time: number }): void {
+  entity.muzzleFlashCount++;
+  entity.muzzleFlashTime = clock.time;
+}
+
+void describe('FirstPersonMuzzleFlash', () => {
+  let setup: ReturnType<typeof createSetup>;
+  let flash: InstanceType<typeof FirstPersonMuzzleFlash>;
+
+  beforeEach(() => {
+    setup = createSetup();
+    flash = new FirstPersonMuzzleFlash(setup.engine);
+    flash.update(); // the first frame only sees the count
+  });
+
+  void test('a shot of the local player puts a flash on the tag_flash of the view model', () => {
+    setup.clock.time += 0.016;
+    shoot(setup.player, setup.clock);
+    flash.update();
+
+    assert.deepEqual(setup.attachments, [{ parent: setup.viewmodel, tag: 'tag_flash' }]);
+  });
+
+  void test('a shot of another player makes none', () => {
+    setup.clock.time += 0.016;
+    shoot(setup.other, setup.clock);
+    flash.update();
+
+    assert.deepEqual(setup.attachments, []);
+  });
+
+  void test('a shot is flashed once however many frames pass, and every later shot is flashed', () => {
+    shoot(setup.player, setup.clock);
+
+    for (let frame = 0; frame < 5; frame++) {
+      setup.clock.time += 0.016;
+      flash.update();
+    }
+
+    assert.equal(setup.attachments.length, 1);
+
+    setup.clock.time += 0.1;
+    shoot(setup.player, setup.clock);
+    flash.update();
+
+    assert.equal(setup.attachments.length, 2);
+  });
+
+  void test('a shot older than a flash lasts is not shown, a frame\'s own length does not count against it', () => {
+    setup.clock.time += 0.5;
+    shoot(setup.player, setup.clock);
+    setup.clock.time += 0.3;
+    flash.update();
+    assert.equal(setup.attachments.length, 0, 'long ago');
+
+    shoot(setup.player, setup.clock);
+    setup.clock.time += 0.3; // a hitch: the frame that read the shot was this long
+    setup.clock.frametime = 0.3;
+    flash.update();
+    assert.equal(setup.attachments.length, 1);
+  });
+
+  void test('a burst read in one frame is one flash', () => {
+    setup.clock.time += 0.016;
+    shoot(setup.player, setup.clock);
+    shoot(setup.player, setup.clock);
+    shoot(setup.player, setup.clock);
+    flash.update();
+
+    assert.equal(setup.attachments.length, 1);
+  });
+
+  void test('a view model without a flash (the axe, an .mdl) or without a model gets none and does not break', () => {
+    for (const name of ['progs/v_axe.mdl', 'progs/v_shot.mdl', null]) {
+      const own = createSetup(name);
+      const subject = new FirstPersonMuzzleFlash(own.engine);
+
+      subject.update();
+      own.clock.time += 0.016;
+      shoot(own.player, own.clock);
+      subject.update();
+
+      assert.deepEqual(own.attachments, [], String(name));
+    }
+  });
+
+  void test('a count that jumped by many since the last frame is one flash, not many', () => {
+    setup.player.muzzleFlashCount = 40; // a map change: the count of the new edict is not a burst of 40 shots
+    setup.clock.time += 0.016;
+    setup.player.muzzleFlashTime = setup.clock.time;
+    flash.update();
+
+    assert.equal(setup.attachments.length, 1, 'one flash for the change, not forty');
+  });
+});
+
+void describe('the weapon table of Hellwave', () => {
+  void test('the shotgun has a skeletal view model, the other weapons keep the ones of id1', () => {
+    assert.equal(weaponConfig.get(items.IT_SHOTGUN)?.viewModel, 'progs/v_shot.iqm');
+
+    for (const weapon of [items.IT_AXE, items.IT_SUPER_SHOTGUN, items.IT_NAILGUN, items.IT_SUPER_NAILGUN, items.IT_GRENADE_LAUNCHER, items.IT_ROCKET_LAUNCHER, items.IT_LIGHTNING] as const) {
+      assert.match(weaponConfig.get(weapon)?.viewModel ?? '', /^progs\/v_\w+\.mdl$/, `weapon ${weapon}`);
+    }
+  });
+});

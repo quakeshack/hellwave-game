@@ -1,7 +1,7 @@
 # Held weapons and the player model
 
 Hellwave players are the skeletal model `progs/player.iqm`, and the weapon a player uses is drawn in the hand: other players,
-and the player in the third-person camera, see it. The first-person view model is the same as in id1.
+and the player in the third-person camera, see it. The first-person view model is id1's, except where a weapon has a skeletal one (see below).
 
 ## How it works
 
@@ -35,3 +35,19 @@ built into the LibreQuake player. Adjust them by looking at the weapon on a play
 `impulse 9` after `sv_cheats 1`) and rebuild with the script. `entitytag <entity> tag_weapon` prints where the tag is.
 
 Weapons whose model is not in the table (a weapon added by a game built on this one) show nothing in the hand, which is not an error.
+
+## The first-person weapon
+
+`viewModels` in `entity/HeldWeapons.ts` replaces the view model of a weapon in id1's `weaponConfig` where this game has a skeletal one:
+the shotgun is `progs/v_shot.iqm`. It has the frames of the `v_shot.mdl` it replaces (0 is idle, 1 to 6 a shot), so id1's `weaponframe` drives
+it unchanged, and a `tag_flash` at the end of the barrel. The engine draws it with the view model's narrower field of view
+(see the engine's `docs/skeletal-models.md`, "The first-person weapon").
+
+- **The muzzle flash sprite** in first person is `FirstPersonMuzzleFlash` (`client/entity/`), run once a frame from `ClientGameAPI._updateEffects`: when the engine's
+  shot count of the local player (`muzzleFlashCount`) goes up, the same `hellwave_muzzleflash` entity as on other players' guns is attached to the `tag_flash` of the
+  view model (`ClientEngineAPI.GetViewmodelEntity()`), and the engine draws it with the weapon. The handler of `player` entities never runs for the local player in
+  first person (the player model is not drawn), which is why it cannot make this one. A view model without a `tag_flash` (the other weapons, still `.mdl`) gets none.
+  The dynamic light of the flash is id1's, 20 units ahead of the eye.
+- **Building the model**: the LibreQuake view model has no rig; its recoil is a shape key, which IQM cannot store. `qs-tools/blender/bake_shape_keys.py` turns that key into one
+  bone (it refuses a file whose keys bend the mesh) and `progs/src/build-models.sh` exports the result without the mesh flash. Other view models are one `shapekey_viewmodel` line
+  each when their shape keys are rigid (`v_shot2` has five keys and has to be looked at first); `v_axe` and `v_nail2` have a rig and go through `export_iqm.py`.

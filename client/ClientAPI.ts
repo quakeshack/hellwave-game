@@ -9,6 +9,7 @@ import { clientEvent, clientEventName } from '../Defs.ts';
 import { ServerGameAPI } from '../GameAPI.ts';
 import { MAP_CATALOG } from './MapCatalog.ts';
 
+import { FirstPersonMuzzleFlash } from './entity/FirstPersonMuzzleFlash.ts';
 import HellwaveHUD from './HUD.ts';
 import HellwaveMenu from './menu/Menu.ts';
 import { generateRandomPlayerName } from './NameGenerator.ts';
@@ -110,6 +111,9 @@ export class ClientGameAPI extends Id1ClientGameAPI {
    */
   static viewVariant: Cvar | null = null;
 
+  /** The flash sprite on the view model's muzzle, for the player's own shots. */
+  readonly #firstPersonFlash: FirstPersonMuzzleFlash = new FirstPersonMuzzleFlash(this.engine);
+
   /** How far a recent hit lifts the view, in degrees, falling off at `VIEW_KICK_DECAY` degrees per second. */
   #viewKick = 0;
 
@@ -126,6 +130,11 @@ export class ClientGameAPI extends Id1ClientGameAPI {
   // (still built regardless) are ever reused. See plans/hellwave-menu-asset-cleanup.md.
   protected static override _getMenuInitOptions(): Id1MenuOptions {
     return { classicFrontend: false };
+  }
+
+  protected override _updateEffects(): void {
+    super._updateEffects();
+    this.#firstPersonFlash.update();
   }
 
   protected override _updateViewModel(): void {

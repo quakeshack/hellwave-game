@@ -30,6 +30,23 @@ for (const [weapon, playerModel] of heldWeaponModels) {
   }
 }
 
+/**
+ * The first-person models that are skeletal (`progs/v_*.iqm`, built by `progs/src/build-models.sh`), where there is one. The other weapons
+ * keep the view model id1 gives them. A skeletal view model has a `tag_flash` for the muzzle flash sprite of the first-person view, and its
+ * frames are those of the `.mdl` it replaces, so the game's `weaponframe` drives it unchanged.
+ */
+const viewModels: ReadonlyMap<WeaponConfigKey, string> = new Map<WeaponConfigKey, string>([
+  [items.IT_SHOTGUN, 'progs/v_shot.iqm'],
+]);
+
+for (const [weapon, viewModel] of viewModels) {
+  const entry = weaponConfig.get(weapon);
+
+  if (entry !== undefined) {
+    weaponConfig.set(weapon, { ...entry, viewModel });
+  }
+}
+
 /** Where the gun is held on the player model: the hand, or the back while the axe is out. */
 export const GUN_TAG = 'tag_weapon';
 

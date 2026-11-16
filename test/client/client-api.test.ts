@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { ClientEdict as ClientEdictClass } from '../../../../engine/client/ClientEntities.ts';
+import { BaseModel } from '../../../../engine/common/model/BaseModel.ts';
 import Vector from '../../../../shared/Vector.ts';
-import type { ViewInput, ViewResult } from '../../../../shared/GameInterfaces.ts';
+import type { ClientEdict, ViewInput, ViewResult } from '../../../../shared/GameInterfaces.ts';
 import { asClientEngineAPI, captureRegisteredPages, createMockClientEngine, type MockTexture } from '../../../id1/test/client/fixtures.ts';
 import { createClientdata } from './fixtures.ts';
 
@@ -22,9 +24,28 @@ function loadingScreen(): MockTexture | null {
   return ClientGameAPI.loadingScreen as unknown as MockTexture | null;
 }
 
+/**
+ * @param engine The mock engine.
+ * @param entities The entities the game can find, with the local player's number `CL.entityNum` (1).
+ * @param viewmodel The entity the first-person weapon is drawn with.
+ * @returns The engine, with the two members the first-person flash asks for added.
+ */
+function withViewmodelEntity<T extends object>(engine: T, entities: readonly ClientEdict[] = [], viewmodel: ClientEdict | null = null): T {
+  return Object.assign(engine, {
+    GetEntities: function* (filter: ((entity: ClientEdict) => boolean) | null = null): Generator<ClientEdict, void, void> {
+      for (const entity of entities) {
+        if (!filter || filter(entity)) {
+          yield entity;
+        }
+      }
+    },
+    GetViewmodelEntity: (): ClientEdict | null => viewmodel,
+  });
+}
+
 void describe('Hellwave client API', () => {
   void test('suppresses the viewmodel while spectating and renders navigation hints as rocket trails', () => {
-    const engine = createMockClientEngine();
+    const engine = withViewmodelEntity(createMockClientEngine());
     const clientGame = new ClientGameAPI(asClientEngineAPI(engine));
 
     clientGame.init();
@@ -52,6 +73,43 @@ void describe('Hellwave client API', () => {
       'phase/normal-1.mp3',
       'phase/normal-2.mp3',
     ]);
+  });
+
+  void test('puts a flash sprite on the view model when the local player fires, and not for a view model that has no muzzle', () => {
+    const player = new ClientEdictClass(1);
+    const viewmodel = new ClientEdictClass(-1);
+    const flashes: Array<{ classname: string; attachedTo: unknown; tag: string | null }> = [];
+    const engine = withViewmodelEntity(createMockClientEngine(), [player], viewmodel);
+
+    Object.assign(engine, {
+      ModForName: (name: string) => new BaseModel(name),
+      GetSequenceDuration: () => 0.2,
+      SpawnClientEntity: (classname: string) => {
+        const flash = { classname, attachedTo: null as unknown, tag: null as string | null };
+        flashes.push(flash);
+
+        return { origin: new Vector(), angles: new Vector(), model: null, spawn: () => {}, setAttachment: (parent: unknown, tag: string | null) => { flash.attachedTo = parent; flash.tag = tag; } };
+      },
+    });
+    const clientGame = new ClientGameAPI(asClientEngineAPI(engine));
+
+    viewmodel.model = new BaseModel('progs/v_shot.iqm');
+    clientGame.startFrame(); // the first frame only sees the shot count
+
+    engine.CL.time += 0.1;
+    player.muzzleFlashCount++;
+    player.muzzleFlashTime = engine.CL.time;
+    clientGame.startFrame();
+
+    assert.deepEqual(flashes, [{ classname: 'hellwave_muzzleflash', attachedTo: viewmodel, tag: 'tag_flash' }]);
+
+    viewmodel.model = new BaseModel('progs/v_axe.mdl');
+    engine.CL.time += 0.1;
+    player.muzzleFlashCount++;
+    player.muzzleFlashTime = engine.CL.time;
+    clientGame.startFrame();
+
+    assert.equal(flashes.length, 1);
   });
 
   void test('loads and frees the loading screen while applying bloom defaults', async () => {
