@@ -156,23 +156,38 @@ void describe('FirstPersonMuzzleFlash', () => {
 });
 
 void describe('the weapon table of Hellwave', () => {
-  const skeletal = {
+  const viewModels = {
+    [items.IT_AXE]: 'progs/v_axe.iqm',
     [items.IT_SHOTGUN]: 'progs/v_shot.iqm',
     [items.IT_SUPER_SHOTGUN]: 'progs/v_shot2.iqm',
+    [items.IT_NAILGUN]: 'progs/v_nail.iqm',
+    [items.IT_SUPER_NAILGUN]: 'progs/v_nail2.iqm',
     [items.IT_GRENADE_LAUNCHER]: 'progs/v_rock.iqm',
     [items.IT_ROCKET_LAUNCHER]: 'progs/v_rock2.iqm',
+    [items.IT_LIGHTNING]: 'progs/v_light.iqm',
   } as const;
 
-  void test('the weapons that have a skeletal view model use it, and every one of them has a flash', () => {
-    for (const [weapon, model] of Object.entries(skeletal)) {
-      assert.equal(weaponConfig.get(Number(weapon) as keyof typeof skeletal)?.viewModel, model);
-      assert.ok(muzzleFlashFamilies[model], `${model} has no flash`);
+  void test('every weapon has a skeletal view model, precached with the others', () => {
+    for (const [weapon, model] of Object.entries(viewModels)) {
+      assert.equal(weaponConfig.get(Number(weapon) as keyof typeof viewModels)?.viewModel, model);
     }
   });
 
-  void test('the other weapons keep the view models of id1', () => {
-    for (const weapon of [items.IT_AXE, items.IT_NAILGUN, items.IT_SUPER_NAILGUN, items.IT_LIGHTNING] as const) {
-      assert.match(weaponConfig.get(weapon)?.viewModel ?? '', /^progs\/v_\w+\.mdl$/, `weapon ${weapon}`);
+  void test('every gun has a flash sprite on its view model, the axe has none', () => {
+    for (const model of Object.values(viewModels)) {
+      if (model === 'progs/v_axe.iqm') {
+        assert.equal(muzzleFlashFamilies[model], undefined);
+      } else {
+        assert.ok(muzzleFlashFamilies[model], `${model} has no flash`);
+      }
+    }
+  });
+
+  void test('a view model has the same flash as the weapon in the hand of other players', () => {
+    const held = { 'progs/v_shot.iqm': 'progs/p_shot1.iqm', 'progs/v_shot2.iqm': 'progs/p_shot.iqm', 'progs/v_nail.iqm': 'progs/p_nail.iqm', 'progs/v_nail2.iqm': 'progs/p_nail2.iqm', 'progs/v_rock.iqm': 'progs/p_rock.iqm', 'progs/v_rock2.iqm': 'progs/p_rock2.iqm', 'progs/v_light.iqm': 'progs/p_light.iqm' } as const;
+
+    for (const [view, hand] of Object.entries(held)) {
+      assert.equal(muzzleFlashFamilies[view], muzzleFlashFamilies[hand], view);
     }
   });
 });

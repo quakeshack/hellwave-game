@@ -31,15 +31,18 @@ for (const [weapon, playerModel] of heldWeaponModels) {
 }
 
 /**
- * The first-person models that are skeletal (`progs/v_*.iqm`, built by `progs/src/build-models.sh`), where there is one. The other weapons
- * keep the view model id1 gives them. A skeletal view model has a `tag_flash` for the muzzle flash sprite of the first-person view, and its
- * frames are those of the `.mdl` it replaces, so the game's `weaponframe` drives it unchanged.
+ * The first-person models (`progs/v_*.iqm`, built by `progs/src/build-models.sh`), which replace the `.mdl` ones of id1. A gun has a `tag_flash` for the muzzle flash sprite of the first-person view, and its
+ * frames are those of the `.mdl` it replaces, so the game's `weaponframe` drives them unchanged.
  */
 const viewModels: ReadonlyMap<WeaponConfigKey, string> = new Map<WeaponConfigKey, string>([
+  [items.IT_AXE, 'progs/v_axe.iqm'],
   [items.IT_SHOTGUN, 'progs/v_shot.iqm'],
   [items.IT_SUPER_SHOTGUN, 'progs/v_shot2.iqm'],
+  [items.IT_NAILGUN, 'progs/v_nail.iqm'],
+  [items.IT_SUPER_NAILGUN, 'progs/v_nail2.iqm'],
   [items.IT_GRENADE_LAUNCHER, 'progs/v_rock.iqm'],
   [items.IT_ROCKET_LAUNCHER, 'progs/v_rock2.iqm'],
+  [items.IT_LIGHTNING, 'progs/v_light.iqm'],
 ]);
 
 for (const [weapon, viewModel] of viewModels) {

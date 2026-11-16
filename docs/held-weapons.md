@@ -38,8 +38,8 @@ Weapons whose model is not in the table (a weapon added by a game built on this 
 
 ## The first-person weapon
 
-`viewModels` in `entity/HeldWeapons.ts` replaces the view model of a weapon in id1's `weaponConfig` where this game has a skeletal one:
-the shotgun, the super shotgun and the grenade and rocket launchers are `progs/v_shot.iqm`, `v_shot2.iqm`, `v_rock.iqm` and `v_rock2.iqm`. Each has the frames of the `.mdl` it replaces (0 is idle, the next ones a shot), so id1's `weaponframe` drives
+`viewModels` in `entity/HeldWeapons.ts` replaces the view model of every weapon in id1's `weaponConfig` with a skeletal one:
+every weapon is `progs/v_<name>.iqm`. Each has the frames of the `.mdl` it replaces (0 is idle, the next ones a shot), so id1's `weaponframe` drives
 it unchanged, and a `tag_flash` at the end of the barrel. The engine draws it with the view model's narrower field of view
 (see the engine's `docs/skeletal-models.md`, "The first-person weapon").
 
@@ -49,5 +49,5 @@ it unchanged, and a `tag_flash` at the end of the barrel. The engine draws it wi
   first person (the player model is not drawn), which is why it cannot make this one. A view model without a `tag_flash` (the other weapons, still `.mdl`) gets none.
   The dynamic light of the flash is id1's, 20 units ahead of the eye.
 - **Building the model**: the LibreQuake view model has no rig; its recoil is a shape key, which IQM cannot store. `qs-tools/blender/bake_shape_keys.py` turns that key into one
-  bone (it refuses a file whose keys bend the mesh) and `progs/src/build-models.sh` exports the result without the mesh flash. The four above are `shapekey_viewmodel` lines there; the muzzle of each is a guess from the end of its barrel, to adjust by looking. `v_nail` and `v_light` are not rigid (their barrels and claws move
-  on their own: they need a real rig), `v_axe` and `v_nail2` have one and go through `export_iqm.py`.
+  bone (it refuses a file whose keys bend the mesh) and `progs/src/build-models.sh` exports the result without the mesh flash. The seven guns are `shapekey_viewmodel` lines there (the nailgun and the thunderbolt move in pieces, one bone each; the super nailgun has a rig and a shape-key recoil, both fitted); the axe has a rig of its own and exports as it is.
+  The muzzle of each gun is a guess from the end of its barrel (the two nailguns and the shotguns between their barrels, the thunderbolt at the glow between its claws), to adjust by looking.
