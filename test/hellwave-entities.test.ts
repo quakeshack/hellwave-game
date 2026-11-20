@@ -93,11 +93,12 @@ void describe('Hellwave wrapper registry', () => {
 });
 
 void describe('Hellwave monster models', () => {
-  void test('every monster a wave spawns is skeletal, apart from the spawn, whose shape-key animation IQM cannot store', async () => {
+  void test('every monster a wave spawns, and the boss, is skeletal, apart from the spawn, whose shape-key animation IQM cannot store', async () => {
     const { gameRoundMonsterMatrix } = await import('../GameManager.ts');
     const classnames = new Set(Object.values(gameRoundMonsterMatrix).flat().map((choice) => choice.classname));
 
     assert.ok(classnames.size >= 12, `the waves name ${classnames.size} monsters`);
+    classnames.add('monster_boss'); // spawned at an info_boss_marker, not by a wave
 
     for (const classname of classnames) {
       const entityClass = ServerGameAPI._entityRegistry.get(classname) as { _modelDefault?: string | null } | undefined;

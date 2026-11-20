@@ -4,8 +4,10 @@ import { BossMonster } from '../../id1/entity/monster/Boss.ts';
 import { serializable, serializableObject } from '../../id1/helper/MiscHelpers.ts';
 
 
+/** Chthon as a skeletal model; id1 traces it as its posed triangles (`SOLID_MESH`), which the engine does for IQM too. */
 @serializableObject
 export class HellwaveBossMonsterEntity extends BossMonster {
+  static override _modelDefault = 'progs/boss.iqm';
 }
 
 /**
