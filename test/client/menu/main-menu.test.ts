@@ -170,22 +170,27 @@ void describe('Hellwave live session list', () => {
     engine.Menu.Pop();
   });
 
-  void test('shows "Game lobby error." when the channel reports reconnecting', () => {
-    const { engine, getMainPage } = createMainMenuRig(HellwaveMenu, {
-      Multiplayer: {
-        SubscribeSessions: (_onSessions, onStatus) => {
-          onStatus?.('reconnecting');
-          return () => {};
+  for (const [status, message] of [
+    ['reconnecting', 'Game lobby error, reconnecting...'],
+    ['unavailable', 'Game lobby error, unavailable.'],
+  ] as const) {
+    void test(`shows "${message}" when the channel reports ${status}`, () => {
+      const { engine, getMainPage } = createMainMenuRig(HellwaveMenu, {
+        Multiplayer: {
+          SubscribeSessions: (_onSessions, onStatus) => {
+            onStatus?.(status);
+            return () => {};
+          },
         },
-      },
+      });
+
+      engine.Menu.Push('main');
+
+      assert.deepEqual(getMainPage().items.slice(4).map((item) => item.label), [message]);
+
+      engine.Menu.Pop();
     });
-
-    engine.Menu.Push('main');
-
-    assert.deepEqual(getMainPage().items.slice(4).map((item) => item.label), ['Game lobby error.']);
-
-    engine.Menu.Pop();
-  });
+  }
 
   void test('joining a session connects and closes the menu once a profile is confirmed', () => {
     const channel = createMockSessionsChannel([createMockSession({ sessionId: 'abc', hostname: 'Alice\'s Server', map: 'hw_doom', currentPlayers: 1, maxPlayers: 4, settings: {} })]);

@@ -419,10 +419,10 @@ export default class MainMenu {
                 showSessionsMessage('Finding games...');
                 break;
               case 'reconnecting':
-                showSessionsMessage('Game lobby error.');
+                showSessionsMessage('Game lobby error, reconnecting...');
                 break;
               case 'unavailable':
-                showSessionsMessage('Game lobby error.');
+                showSessionsMessage('Game lobby error, unavailable.');
                 engineAPI.ConsoleError('Failed to subscribe to hellwave sessions: signaling unavailable\n');
                 break;
               default:
