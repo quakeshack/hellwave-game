@@ -6,7 +6,13 @@ import { serializableObject, serializable } from '../../id1/helper/MiscHelpers.t
 
 import { hull } from '../Defs.ts';
 import type BaseEntity from '../../id1/entity/BaseEntity.ts';
-import { ArmySoldierMonster } from '../../id1/entity/monster/Soldier.ts';
+import { ArmyEnforcerMonster, ArmySoldierMonster } from '../../id1/entity/monster/Soldier.ts';
+import DemonMonster from '../../id1/entity/monster/Demon.ts';
+import { HellKnightMonster, KnightMonster } from '../../id1/entity/monster/Knights.ts';
+import OgreMonsterEntity from '../../id1/entity/monster/Ogre.ts';
+import ShalrathMonsterEntity from '../../id1/entity/monster/Shalrath.ts';
+import ShamblerMonsterEntity from '../../id1/entity/monster/Shambler.ts';
+import WizardMonsterEntity from '../../id1/entity/monster/Wizard.ts';
 import type BaseMonster from '../../id1/entity/monster/BaseMonster.ts';
 import { WeaponShotgun } from './Weapons.ts';
 
@@ -33,8 +39,14 @@ export function orderHuntAfterSpawn(monster: BaseMonster): void {
   }, 'hellwave-hunt');
 }
 
+// The monsters are skeletal (IQM) models made from the LibreQuake sources by `progs/src/build-models.sh` of Hellwave's data, with the
+// MDL's frames in the MDL's order, so id1's frame-driven animation code drives them unchanged. Heads and gibs stay MDL. The spawn
+// (tarbaby) stays MDL as well: its animation is shape keys, which IQM cannot store.
+
 @serializableObject
 export class HellwaveDogMonsterEntity extends DogMonsterEntity {
+  static override _modelDefault = 'progs/dog.iqm';
+
   // make dogs smaller so that they fit through narrow corridors better
   static _size: [Vector, Vector] = [
     hull[1][0].copy(),
@@ -44,6 +56,8 @@ export class HellwaveDogMonsterEntity extends DogMonsterEntity {
 
 @serializableObject
 export class HellwaveZombieMonsterEntity extends ZombieMonster {
+  static override _modelDefault = 'progs/zombie.iqm';
+
   @serializable actualHealth = ZombieMonster._health * 3; // forcing zombies to die, not to tumble all the time
 
   override thinkPain(attackerEntity: BaseEntity, damageAmount: number): void {
@@ -60,6 +74,8 @@ export class HellwaveZombieMonsterEntity extends ZombieMonster {
 
 @serializableObject
 export class HellwaveSoldierMonsterEntity extends ArmySoldierMonster {
+  static override _modelDefault = 'progs/soldier.iqm';
+
   override _dropBackpack(): void {
     const shotgun = this.engine.SpawnEntity<WeaponShotgun>(WeaponShotgun.classname, {
       origin: this.origin.copy(),
@@ -71,4 +87,44 @@ export class HellwaveSoldierMonsterEntity extends ArmySoldierMonster {
 
     shotgun!.toss();
   }
+}
+
+@serializableObject
+export class HellwaveEnforcerMonsterEntity extends ArmyEnforcerMonster {
+  static override _modelDefault = 'progs/enforcer.iqm';
+}
+
+@serializableObject
+export class HellwaveKnightMonsterEntity extends KnightMonster {
+  static override _modelDefault = 'progs/knight.iqm';
+}
+
+@serializableObject
+export class HellwaveHellKnightMonsterEntity extends HellKnightMonster {
+  static override _modelDefault = 'progs/hknight.iqm';
+}
+
+@serializableObject
+export class HellwaveWizardMonsterEntity extends WizardMonsterEntity {
+  static override _modelDefault = 'progs/wizard.iqm';
+}
+
+@serializableObject
+export class HellwaveOgreMonsterEntity extends OgreMonsterEntity {
+  static override _modelDefault = 'progs/ogre.iqm';
+}
+
+@serializableObject
+export class HellwaveShamblerMonsterEntity extends ShamblerMonsterEntity {
+  static override _modelDefault = 'progs/shambler.iqm';
+}
+
+@serializableObject
+export class HellwaveShalrathMonsterEntity extends ShalrathMonsterEntity {
+  static override _modelDefault = 'progs/shalrath.iqm';
+}
+
+@serializableObject
+export class HellwaveDemonMonsterEntity extends DemonMonster {
+  static override _modelDefault = 'progs/demon.iqm';
 }

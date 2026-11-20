@@ -92,6 +92,27 @@ void describe('Hellwave wrapper registry', () => {
   });
 });
 
+void describe('Hellwave monster models', () => {
+  void test('every monster a wave spawns is skeletal, apart from the spawn, whose shape-key animation IQM cannot store', async () => {
+    const { gameRoundMonsterMatrix } = await import('../GameManager.ts');
+    const classnames = new Set(Object.values(gameRoundMonsterMatrix).flat().map((choice) => choice.classname));
+
+    assert.ok(classnames.size >= 12, `the waves name ${classnames.size} monsters`);
+
+    for (const classname of classnames) {
+      const entityClass = ServerGameAPI._entityRegistry.get(classname) as { _modelDefault?: string | null } | undefined;
+      const model = entityClass?._modelDefault ?? null;
+
+      if (classname === 'monster_tarbaby') {
+        assert.equal(model, 'progs/tarbaby.mdl');
+        continue;
+      }
+
+      assert.ok(model?.endsWith('.iqm'), `${classname} uses ${model}`);
+    }
+  });
+});
+
 void describe('HellwaveDogMonsterEntity', () => {
   void test('keeps the dog classname and copies the thin hull size vectors', () => {
     const [mins, maxs] = HellwaveDogMonsterEntity._size;

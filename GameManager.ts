@@ -36,7 +36,8 @@ interface MonsterSpawnChoice {
   readonly limit?: number;
 }
 
-const gameRoundMonsterMatrix = {
+/** Which monsters each round spawns, by round number; rounds past the last use the last. */
+export const gameRoundMonsterMatrix = {
   1: [
     { classname: ZombieMonster.classname, probability: 0.25, limit: 1 },
     { classname: DogMonsterEntity.classname, probability: 1.0, limit: 3 },

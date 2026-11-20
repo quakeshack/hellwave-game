@@ -8,7 +8,19 @@ import ClientEdictHandlerRegistry from '../id1/helper/ClientEdictHandlerRegistry
 import EntityRegistry from '../id1/helper/Registry.ts';
 import { serializableObject, serializable } from '../id1/helper/MiscHelpers.ts';
 import { HellwaveBackpackEntity, HellwaveHealthItemEntity } from './entity/Items.ts';
-import { HellwaveDogMonsterEntity, HellwaveSoldierMonsterEntity, HellwaveZombieMonsterEntity } from './entity/Monsters.ts';
+import {
+  HellwaveDemonMonsterEntity,
+  HellwaveDogMonsterEntity,
+  HellwaveEnforcerMonsterEntity,
+  HellwaveHellKnightMonsterEntity,
+  HellwaveKnightMonsterEntity,
+  HellwaveOgreMonsterEntity,
+  HellwaveShalrathMonsterEntity,
+  HellwaveShamblerMonsterEntity,
+  HellwaveSoldierMonsterEntity,
+  HellwaveWizardMonsterEntity,
+  HellwaveZombieMonsterEntity,
+} from './entity/Monsters.ts';
 import { HeldWeaponEntity } from './entity/HeldWeapons.ts';
 import HellwavePlayer from './entity/Player.ts';
 import { WallEntity } from './entity/Props.ts';
@@ -52,6 +64,14 @@ const entityClasses = [
   HellwaveSuperspike,
   HellwaveZombieMonsterEntity,
   HellwaveSoldierMonsterEntity,
+  HellwaveEnforcerMonsterEntity,
+  HellwaveKnightMonsterEntity,
+  HellwaveHellKnightMonsterEntity,
+  HellwaveWizardMonsterEntity,
+  HellwaveOgreMonsterEntity,
+  HellwaveShamblerMonsterEntity,
+  HellwaveShalrathMonsterEntity,
+  HellwaveDemonMonsterEntity,
   HellwaveBossMonsterEntity,
   HellwaveBossMonsterSpawnMarker,
   WeaponShotgun,
