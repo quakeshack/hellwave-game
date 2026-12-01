@@ -107,6 +107,38 @@ export class BuyZoneEntity extends BaseTriggerEntity {
     this.engine.SpawnEntity(TeleportEffectEntity.classname, { origin: spawnpoint });
   }
 
+  *#getPlayers(): Generator<HellwavePlayer> {
+    for (let i = 1; i <= this.engine.maxplayers; i++) {
+      const entity = this.engine.GetEdictById(i)?.entity ?? null;
+
+      if (entity instanceof PlayerEntity) {
+        yield entity as HellwavePlayer;
+      }
+    }
+  }
+
+  #wasRecentlyInside(player: HellwavePlayer): boolean {
+    const insideTime = this._playerInsideTime[player.edictId!];
+
+    return insideTime !== undefined && (this.game.time - insideTime) <= 0.1;
+  }
+
+  #isStuckInShutter(player: HellwavePlayer): boolean {
+    // spectators and corpses are not solid, they cannot get stuck
+    if (player.solid !== solid.SOLID_SLIDEBOX) {
+      return false;
+    }
+
+    for (const shutter of this.#getConnectedShutters()) {
+      if (shutter.isBlocking(player)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /** Closes the shop and moves out everyone inside the zone or caught in a shutter. */
   closeShop(): void {
     this.isOpen = false;
 
@@ -118,37 +150,15 @@ export class BuyZoneEntity extends BaseTriggerEntity {
       shutter.show();
     }
 
-    const spawnzones = Array.from(this.#getPlayerSpawnzones())[0] ?? null;
-
-    if (spawnzones === null) {
-      this.engine.ConsoleWarning('no spawnzones found, cannot kick players out of buyzone\n');
-      return;
-    }
-
-    for (let i = 1; i <= this.engine.maxplayers + 1; i++) {
-      const playerEdict = this.engine.GetEdictById(i);
-      const playerEntity = playerEdict?.entity ?? null;
-
-      if (!(playerEntity instanceof PlayerEntity)) {
-        continue;
+    // the trigger volume does not necessarily cover the shutters, so check both
+    for (const player of this.#getPlayers()) {
+      if (this.#wasRecentlyInside(player) || this.#isStuckInShutter(player)) {
+        this.#teleportPlayerOutOfBuyzone(player);
       }
-
-      const insideTime = this._playerInsideTime[i];
-
-      if (insideTime === undefined || (this.game.time - insideTime) > 0.1) {
-        continue;
-      }
-
-      const spawnpoint = spawnzones.spawnpoints[i - 1] ?? null;
-      if (spawnpoint === null) {
-        continue;
-      }
-
-      playerEntity.setOrigin(spawnpoint);
-      this.engine.SpawnEntity(TeleportEffectEntity.classname, { origin: spawnpoint });
     }
   }
 
+  /** Opens the shop and moves out everyone caught in an inverted shutter. */
   openShop(): void {
     for (const light of this.#getConnectedLights()) {
       light.on();
@@ -159,6 +169,12 @@ export class BuyZoneEntity extends BaseTriggerEntity {
     }
 
     this.isOpen = true;
+
+    for (const player of this.#getPlayers()) {
+      if (this.#isStuckInShutter(player)) {
+        this.#teleportPlayerOutOfBuyzone(player);
+      }
+    }
   }
 
   override spawn(): void {
@@ -192,6 +208,16 @@ export class BuyZoneShuttersEntity extends WallEntity {
   static STYLE_INVERTED = 1;
 
   @serializable style = 0;
+
+  /**
+   * Tests the player's box against the shutter's brushes.
+   * @returns True when the shutter is solid and the player is stuck inside it.
+   */
+  isBlocking(player: PlayerEntity): boolean {
+    const trace = this.engine.Traceline(player.origin, player.origin, true, player.edict!, player.mins, player.maxs);
+
+    return trace.solid.start && trace.entity === this;
+  }
 
   override show(): void {
     if (this.style === BuyZoneShuttersEntity.STYLE_DEFAULT) {

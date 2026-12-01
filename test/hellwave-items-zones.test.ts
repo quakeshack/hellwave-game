@@ -377,6 +377,88 @@ void describe('BuyZoneEntity', () => {
   });
 });
 
+/**
+ * A zone with one shutter and a spawn zone, and a single player who never touched the zone's trigger.
+ * @param options How the player is solid and which shutter style to link.
+ * @returns The zone, the player and the shutter.
+ */
+function createShutterScene(options: { playerSolid?: Player['solid']; style?: number; stuckIn?: 'shutter' | 'elsewhere' } = {}) {
+  const player = createPlayerStub(1);
+  const spawnzone = new PlayersSpawnZoneEntity(null, createMockGameAPI()).initializeEntity();
+  const shutter = new BuyZoneShuttersEntity(null, createMockGameAPI({
+    engine: {
+      // answers like the engine: only a solid shutter can be what a player is stuck in
+      Traceline(): object {
+        const start = shutter.solid === solid.SOLID_BSP;
+
+        return { solid: { start }, entity: options.stuckIn === 'elsewhere' ? spawnzone : shutter };
+      },
+    },
+  })).initializeEntity();
+  const zone = new BuyZoneEntity(null, createMockGameAPI({
+    time: 10,
+    engine: {
+      maxplayers: 1,
+      GetEdictById() {
+        return { entity: player };
+      },
+    },
+  })).initializeEntity();
+
+  player.solid = options.playerSolid ?? solid.SOLID_SLIDEBOX;
+  shutter.style = options.style ?? BuyZoneShuttersEntity.STYLE_DEFAULT;
+  shutter.setModel = function setModel() {
+  };
+  spawnzone.spawnpoints = [new Vector(10, 20, 30)];
+  zone.target = 'buyzone_links';
+  zone.findAllEntitiesByFieldAndValue = foundEntities([shutter, spawnzone]);
+
+  return { zone, player, shutter };
+}
+
+void describe('BuyZoneShuttersEntity', () => {
+  void test('moves a player caught in a closing shutter outside the trigger volume', () => {
+    const { zone, player } = createShutterScene();
+
+    zone.closeShop();
+
+    assert.ok(player.origin.equalsTo(10, 20, 30));
+  });
+
+  void test('moves a player caught in an inverted shutter when the shop opens', () => {
+    const { zone, player } = createShutterScene({ style: BuyZoneShuttersEntity.STYLE_INVERTED });
+
+    zone.openShop();
+
+    assert.ok(player.origin.equalsTo(10, 20, 30));
+  });
+
+  void test('leaves a player alone while the shutter opens', () => {
+    const { zone, player, shutter } = createShutterScene();
+
+    shutter.show();
+    zone.openShop();
+
+    assert.ok(player.origin.equalsTo(0, 0, 0));
+  });
+
+  void test('leaves a player alone who is stuck in something else', () => {
+    const { zone, player } = createShutterScene({ stuckIn: 'elsewhere' });
+
+    zone.closeShop();
+
+    assert.ok(player.origin.equalsTo(0, 0, 0));
+  });
+
+  void test('does not move a spectator flying through a shutter', () => {
+    const { zone, player } = createShutterScene({ playerSolid: solid.SOLID_NOT });
+
+    zone.closeShop();
+
+    assert.ok(player.origin.equalsTo(0, 0, 0));
+  });
+});
+
 void describe('Spawnzone sampling', () => {
   void test('samples monster spawnpoints into the game manager and removes the zone', () => {
     let removed = false;
