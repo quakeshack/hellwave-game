@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 
 import type Cvar from '../../../engine/common/Cvar.ts';
 import { createMutableCvarStub } from '../../../../test/support/cvarStub.ts';
-import { createInertEdict, createInertEngineApi } from '../../../../test/support/entityMocks.ts';
+import { createInertEdict, createInertEngineApi, createInertGameApi } from '../../../../test/support/entityMocks.ts';
 import { serializableFieldsOf } from '../../../../test/support/serialization.ts';
 
 await import('../../id1/GameAPI.ts');
@@ -191,5 +191,17 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
       ['manager.disconnected', playerEntity],
       ['manager.begin', playerEntity],
     ]);
+  });
+});
+
+void describe('Hellwave link boxes', () => {
+  void test('links id1\'s entities and its own with bare boxes: no 1-unit padding, items picked up only by touching them', async () => {
+    const { ItemShellsEntity } = await import('../../id1/entity/Items.ts');
+    const { HellwaveBackpackEntity } = await import('../entity/Items.ts');
+    const game = createInertGameApi();
+
+    assert.equal(new HellwavePlayer(null, game).linkPadding, null);
+    assert.equal(new ItemShellsEntity(null, game).linkPadding, null);
+    assert.equal(new HellwaveBackpackEntity(null, game).linkPadding, null);
   });
 });

@@ -47,6 +47,7 @@ featureFlags.push(
   'draw-bullet-hole-decals', // draw bullet holes
   'correct-ballistic-grenades', // zombies and ogres toss properly
   'monsters-dangerous-liquids', // monsters take damage from lava and slime
+  'unpadded-link-boxes', // bare link boxes: no 1-unit padding, items picked up only by touching them
 );
 
 const entityClasses = [
