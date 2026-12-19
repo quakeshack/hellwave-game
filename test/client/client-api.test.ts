@@ -68,7 +68,8 @@ void describe('Hellwave client API', () => {
     assert.equal(clientGame.viewmodel.model, null);
     assert.equal(engine.rocketTrails.length, 7);
     assert.ok(engine.rocketTrails.every((trail) => trail.type === 7));
-    assert.deepEqual(engine.sounds.map((sound) => sound.name), [
+    // id1's own client loads its sounds too; these are the ones Hellwave adds.
+    assert.deepEqual(engine.sounds.map((sound) => sound.name).filter((name) => name.startsWith('phase/')), [
       'phase/quiet.mp3',
       'phase/normal-1.mp3',
       'phase/normal-2.mp3',

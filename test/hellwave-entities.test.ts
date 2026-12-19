@@ -74,7 +74,7 @@ function createMockGameAPI(): ReturnType<typeof createInertGameApi> {
   const engine = createMutableEngineApi({
     PrecacheModel() {
     },
-    DispatchTempEntityEvent() {
+    BroadcastClientEvent() {
     },
     DeterminePointContents() {
       return 0;

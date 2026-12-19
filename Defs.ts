@@ -21,7 +21,6 @@ export {
   items,
   range,
   spawnflags,
-  tentType,
   worldType,
 } from '../id1/Defs.ts';
 
