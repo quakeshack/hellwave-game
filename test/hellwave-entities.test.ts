@@ -76,7 +76,7 @@ function createMockGameAPI(): ReturnType<typeof createInertGameApi> {
     },
     BroadcastClientEvent() {
     },
-    DeterminePointContents() {
+    DetermineStaticWorldContents() {
       return 0;
     },
   });

@@ -67,7 +67,7 @@ function createMockServerEngine(): ReturnType<typeof createInertEngineApi> {
         return () => {};
       },
     },
-    maxplayers: 1,
+    maxPlayers: 1,
   });
 }
 

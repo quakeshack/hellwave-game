@@ -75,7 +75,7 @@ function createMockGameAPI(overrides: MockGameOverrides = {}): HellwaveGame {
     GetEdictById() {
       return { entity: null };
     },
-    maxplayers: 0,
+    maxPlayers: 0,
     ...overrides.engine,
   });
 
@@ -291,7 +291,7 @@ void describe('BuyZoneEntity', () => {
     const zone = new BuyZoneEntity(null, createMockGameAPI({
       time: 10.05,
       engine: {
-        maxplayers: 2,
+        maxPlayers: 2,
         GetEdictById(edictNum: number) {
           if (edictNum === 1) {
             return { entity: playerOne };
@@ -343,7 +343,7 @@ void describe('BuyZoneEntity', () => {
     const zone = new BuyZoneEntity(null, createMockGameAPI({
       time: 10.05,
       engine: {
-        maxplayers: 2,
+        maxPlayers: 2,
         GetEdictById(edictNum: number) {
           if (edictNum === 1) {
             return { entity: playerOne };
@@ -398,7 +398,7 @@ function createShutterScene(options: { playerSolid?: Player['solid']; style?: nu
   const zone = new BuyZoneEntity(null, createMockGameAPI({
     time: 10,
     engine: {
-      maxplayers: 1,
+      maxPlayers: 1,
       GetEdictById() {
         return { entity: player };
       },
@@ -492,7 +492,7 @@ void describe('Spawnzone sampling', () => {
     let unsetModelCalls = 0;
     const zone = new PlayersSpawnZoneEntity(null, createMockGameAPI({
       engine: {
-        maxplayers: 2,
+        maxPlayers: 2,
       },
     })).initializeEntity();
 

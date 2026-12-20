@@ -163,7 +163,7 @@ function canSpawnChoice(engine: ServerEngineAPI, choice: MonsterSpawnChoice): bo
     return true;
   }
 
-  const existing = Array.from(engine.FindAllByFieldAndValue('classname', choice.classname));
+  const existing = Array.from(engine.IterateByFieldAndValue('classname', choice.classname));
   return existing.length < choice.limit;
 }
 
@@ -223,7 +223,7 @@ export default class GameManager {
 
     const zones: BuyZoneEntity[] = [];
 
-    for (const edict of this.engine.FindAllByFilter((candidate) => candidate.entity instanceof BuyZoneEntity)) {
+    for (const edict of this.engine.IterateByFilter((candidate) => candidate.entity instanceof BuyZoneEntity)) {
       const zone = edict.entity;
 
       if (zone instanceof BuyZoneEntity) {
@@ -242,7 +242,7 @@ export default class GameManager {
   }
 
   protected closeShops(): void {
-    for (const edict of this.engine.FindAllByFilter((candidate) => candidate.entity instanceof BuyZoneEntity)) {
+    for (const edict of this.engine.IterateByFilter((candidate) => candidate.entity instanceof BuyZoneEntity)) {
       const zone = edict.entity;
 
       if (zone instanceof BuyZoneEntity) {
@@ -302,7 +302,7 @@ export default class GameManager {
     // 3. hook up the game.monster.killed event
     // 4. 10 seconds after the last boss is killed, end the round and declare victory
 
-    const bossMarkers = Array.from(this.engine.FindAllByFieldAndValue('classname', HellwaveBossMonsterSpawnMarker.classname));
+    const bossMarkers = Array.from(this.engine.IterateByFieldAndValue('classname', HellwaveBossMonsterSpawnMarker.classname));
 
     if (bossMarkers.length === 0) {
       this.engine.ConsoleDebug('No info_boss_marker found for this map. Surviving last round will turn into victory.');
@@ -442,7 +442,7 @@ export default class GameManager {
     }
 
     if (this.game.maxmonstersalive > 0) {
-      const clients = Array.from(this.engine.GetClients()).length;
+      const clients = Array.from(this.engine.IterateClients()).length;
 
       if (this.game.stats.monsters_total - this.game.stats.monsters_killed >= this.game.maxmonstersalive * clients) {
         return;
@@ -492,7 +492,7 @@ export default class GameManager {
 
     const alivePlayers: HellwavePlayer[] = [];
 
-    for (const clientEdict of this.engine.GetClients()) {
+    for (const clientEdict of this.engine.IterateClients()) {
       const player = clientEdict.entity as HellwavePlayer;
 
       if (player.spectating || player.health <= 0) {
@@ -579,7 +579,7 @@ export default class GameManager {
       return;
     }
 
-    for (const clientEdict of this.engine.GetClients()) {
+    for (const clientEdict of this.engine.IterateClients()) {
       const player = clientEdict.entity as HellwavePlayer;
 
       if (player.spectating || player.buyzone !== 0) {
@@ -605,7 +605,7 @@ export default class GameManager {
   protected showLastEnemyHint(): void {
     let lastMonster: BaseMonster | null = null;
 
-    for (const edict of this.engine.FindAllByFilter((candidate) => candidate.entity instanceof BaseMonster && candidate.entity.health > 0)) {
+    for (const edict of this.engine.IterateByFilter((candidate) => candidate.entity instanceof BaseMonster && candidate.entity.health > 0)) {
       const monster = edict.entity;
 
       if (monster instanceof BaseMonster) {
@@ -618,7 +618,7 @@ export default class GameManager {
       return;
     }
 
-    for (const clientEdict of this.engine.GetClients()) {
+    for (const clientEdict of this.engine.IterateClients()) {
       const player = clientEdict.entity as HellwavePlayer;
 
       if (player.spectating) {
@@ -748,7 +748,7 @@ export default class GameManager {
       return;
     }
 
-    for (const edict of this.engine.FindAllByFilter((candidate) => candidate.entity instanceof BaseMonster)) {
+    for (const edict of this.engine.IterateByFilter((candidate) => candidate.entity instanceof BaseMonster)) {
       const monster = edict.entity as BaseMonster;
 
       monster.lazyRemove();
@@ -758,7 +758,7 @@ export default class GameManager {
 
     this.round_number += 1;
 
-    const clients = Array.from(this.engine.GetClients()).length;
+    const clients = Array.from(this.engine.IterateClients()).length;
     const startMonsters = 20;
     const endMonsters = 200;
     const ratio = this.round_number_limit > 1 ? (this.round_number - 1) / (this.round_number_limit - 1) : 0;
@@ -775,10 +775,10 @@ export default class GameManager {
   }
 
   protected startBossFight(): void {
-    const userEntity = (this.engine.GetClients().next().value as ServerEdict).entity! as HellwavePlayer;
+    const userEntity = (this.engine.IterateClients().next().value as ServerEdict).entity! as HellwavePlayer;
     console.assert(userEntity instanceof HellwavePlayer, 'startBossFight requires at least one connected player');
 
-    for (const edict of this.engine.FindAllByFilter((candidate) => candidate.entity instanceof HellwaveBossMonsterSpawnMarker)) {
+    for (const edict of this.engine.IterateByFilter((candidate) => candidate.entity instanceof HellwaveBossMonsterSpawnMarker)) {
       const spawnMarker = edict.entity as HellwaveBossMonsterSpawnMarker;
 
       const boss = this.engine.SpawnEntity(spawnMarker.bossClassname, {
@@ -799,7 +799,7 @@ export default class GameManager {
   }
 
   protected bringInNextRoundPlayers(): void {
-    for (const client of this.engine.GetClients()) {
+    for (const client of this.engine.IterateClients()) {
       const player = client.entity as HellwavePlayer;
 
       if (!player.spectating) {
@@ -905,7 +905,7 @@ export default class GameManager {
     let squadTotal = 0;
     let squadStanding = 0;
 
-    for (const clientEdict of this.engine.GetClients()) {
+    for (const clientEdict of this.engine.IterateClients()) {
       const player = clientEdict.entity as HellwavePlayer;
 
       if (skipPlayerEntity !== null && player.equals(skipPlayerEntity)) {

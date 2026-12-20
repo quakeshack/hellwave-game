@@ -108,7 +108,7 @@ export class BuyZoneEntity extends BaseTriggerEntity {
   }
 
   *#getPlayers(): Generator<HellwavePlayer> {
-    for (let i = 1; i <= this.engine.maxplayers; i++) {
+    for (let i = 1; i <= this.engine.maxPlayers; i++) {
       const entity = this.engine.GetEdictById(i)?.entity ?? null;
 
       if (entity instanceof PlayerEntity) {
@@ -322,7 +322,7 @@ export class PlayersSpawnZoneEntity extends BaseSpawnZoneEntity {
 
     this._sampleSpawnpoints(this.spawnpoints);
 
-    console.assert(this.spawnpoints.length >= this.engine.maxplayers, 'have at least maxplayers spawnpoints');
+    console.assert(this.spawnpoints.length >= this.engine.maxPlayers, 'have at least maxplayers spawnpoints');
     this.unsetModel(false);
   }
 }
