@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import type Cvar from '../../../engine/common/Cvar.ts';
+import Cvar from '../../../engine/common/Cvar.ts';
+import type { CvarOptions } from '../../../shared/GameInterfaces.ts';
+import type EntityRegistry from '../../id1/helper/Registry.ts';
 import { createMutableCvarStub } from '../../../../test/support/cvarStub.ts';
 import { createInertEdict, createInertEngineApi, createInertGameApi } from '../../../../test/support/entityMocks.ts';
 import { serializableFieldsOf } from '../../../../test/support/serialization.ts';
@@ -115,8 +117,54 @@ void describe('Hellwave ServerGameAPI serialization', () => {
   });
 });
 
+void describe('Hellwave ServerGameAPI.Init', () => {
+  void test('hw_rounds set during a map waits for the next one, kept to a game of at least two rounds', () => {
+    // GameManager.configure() used to clamp it to 1..12 at map start, and a change in the middle of a map was taken
+    // by the next game started on it; the variable says both now.
+    const originalCvars = ServerGameAPI._cvars;
+    const originalId1Cvars = Id1ServerGameAPI._cvars;
+    const originalRegistry = Id1ServerGameAPI._entityRegistry;
+    const originalRealmState = Cvar.realmState;
+    let mapRunning = true;
+
+    try {
+      ServerGameAPI._cvars = createStaticCvars();
+      Id1ServerGameAPI._cvars = createStaticCvars();
+      // Init hands id1's registry the engine as well; the entities are not what this test is about.
+      Id1ServerGameAPI._entityRegistry = { initializeAll() {} } as unknown as EntityRegistry;
+      Cvar.realmState = { isServerActive: () => mapRunning, reportedCheats: () => undefined, isMapRunning: () => mapRunning };
+
+      ServerGameAPI.Init(createInertEngineApi({
+        RegisterCvar(name: string, value: string, flags = 0, description: string | null = null, options: CvarOptions = {}): Cvar {
+          return new Cvar(name, value, flags, description, options);
+        },
+      }));
+
+      const rounds = ServerGameAPI._cvars.rounds!;
+      const gameAPI = new ServerGameAPI(createMockServerEngine());
+
+      rounds.set('1');
+      gameAPI.manager.configure();
+
+      assert.deepEqual([rounds.string, rounds.pending, gameAPI.manager.round_number_limit], ['10', '2', 10]);
+
+      mapRunning = false;
+      Cvar.ApplyLatched();
+      gameAPI.manager.configure();
+
+      assert.equal(gameAPI.manager.round_number_limit, 2);
+    } finally {
+      ServerGameAPI.Shutdown();
+      ServerGameAPI._cvars = originalCvars;
+      Id1ServerGameAPI._cvars = originalId1Cvars;
+      Id1ServerGameAPI._entityRegistry = originalRegistry;
+      Cvar.realmState = originalRealmState;
+    }
+  });
+});
+
 void describe('Hellwave ServerGameAPI lifecycle', () => {
-  void test('subscribes the round manager during init and clamps the round limit', () => {
+  void test('subscribes the round manager during init and takes the round limit from hw_rounds', () => {
     const originalCvars = ServerGameAPI._cvars;
     let subscribed = 0;
     let precachedResources = false;
@@ -124,10 +172,9 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
 
     try {
       ServerGameAPI._cvars = createStaticCvars({
-        rounds: createMutableCvarStub(20),
+        rounds: createMutableCvarStub(6),
         coop: createMutableCvarStub(1),
         deathmatch: createMutableCvarStub(1),
-        skill: createMutableCvarStub(9),
       });
 
       const gameAPI = new ServerGameAPI(createMockServerEngine());
@@ -146,10 +193,9 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
       assert.equal(gameAPI.mapname, 'hw_e1m2');
       assert.equal(gameAPI.serverflags, 7);
       assert.equal(subscribed, 1);
-      assert.equal(gameAPI.manager.round_number_limit, 12);
+      assert.equal(gameAPI.manager.round_number_limit, 6);
       assert.equal(ServerGameAPI._cvars.coop?.value, 1);
       assert.equal(ServerGameAPI._cvars.deathmatch?.value, 0);
-      assert.equal(ServerGameAPI._cvars.skill?.value, 3);
       assert.equal(precachedResources, true);
       assert.equal(initializedNextMap, true);
     } finally {

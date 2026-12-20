@@ -293,7 +293,7 @@ export default class GameManager {
   }
 
   configure(): void {
-    this.round_number_limit = Math.max(1, Math.min(12, this.game.rounds));
+    this.round_number_limit = this.game.rounds;
   }
 
   #initBossVictoryConditions() {
