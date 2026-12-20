@@ -91,7 +91,7 @@ export default class MenuCommon {
    * @returns The equivalent real screen position.
    */
   static toScreenPosition(engineAPI: ClientEngineAPI, x: number, y: number): { x: number; y: number } {
-    return engineAPI.Menu.toScreenPosition(x, y);
+    return engineAPI.Menu.ToScreenPosition(x, y);
   }
 
   /**

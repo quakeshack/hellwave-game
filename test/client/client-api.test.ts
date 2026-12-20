@@ -26,13 +26,13 @@ function loadingScreen(): MockTexture | null {
 
 /**
  * @param engine The mock engine.
- * @param entities The entities the game can find, with the local player's number `CL.entityNum` (1).
+ * @param entities The entities the game can find, with the local player's number `View.entityNum` (1).
  * @param viewmodel The entity the first-person weapon is drawn with.
  * @returns The engine, with the two members the first-person flash asks for added.
  */
 function withViewmodelEntity<T extends object>(engine: T, entities: readonly ClientEdict[] = [], viewmodel: ClientEdict | null = null): T {
   return Object.assign(engine, {
-    GetEntities: function* (filter: ((entity: ClientEdict) => boolean) | null = null): Generator<ClientEdict, void, void> {
+    IterateEntities: function* (filter: ((entity: ClientEdict) => boolean) | null = null): Generator<ClientEdict, void, void> {
       for (const entity of entities) {
         if (!filter || filter(entity)) {
           yield entity;
@@ -83,7 +83,7 @@ void describe('Hellwave client API', () => {
     const engine = withViewmodelEntity(createMockClientEngine(), [player], viewmodel);
 
     Object.assign(engine, {
-      ModForName: (name: string) => new BaseModel(name),
+      GetModel: (name: string) => new BaseModel(name),
       GetSequenceDuration: () => 0.2,
       SpawnClientEntity: (classname: string) => {
         const flash = { classname, attachedTo: null as unknown, tag: null as string | null };
@@ -97,17 +97,17 @@ void describe('Hellwave client API', () => {
     viewmodel.model = new BaseModel('progs/v_shot.iqm');
     clientGame.startFrame(); // the first frame only sees the shot count
 
-    engine.CL.time += 0.1;
+    engine.Time.local += 0.1;
     player.muzzleFlashCount++;
-    player.muzzleFlashTime = engine.CL.time;
+    player.muzzleFlashTime = engine.Time.local;
     clientGame.startFrame();
 
     assert.deepEqual(flashes, [{ classname: 'hellwave_muzzleflash', attachedTo: viewmodel, tag: 'tag_flash' }]);
 
     viewmodel.model = new BaseModel('progs/v_axe.mdl');
-    engine.CL.time += 0.1;
+    engine.Time.local += 0.1;
     player.muzzleFlashCount++;
-    player.muzzleFlashTime = engine.CL.time;
+    player.muzzleFlashTime = engine.Time.local;
     clientGame.startFrame();
 
     assert.equal(flashes.length, 1);

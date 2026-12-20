@@ -156,7 +156,7 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     this.#viewKick = Math.max(0, this.#viewKick - input.frametime * VIEW_KICK_DECAY);
 
     if ((ClientGameAPI.viewVariant?.value ?? 0) === 0) {
-      this.engine.View.calculateDefault(input, result);
+      this.engine.View.CalculateDefault(input, result);
       return;
     }
 
@@ -233,7 +233,7 @@ export class ClientGameAPI extends Id1ClientGameAPI {
   }
 
   override drawLoading(): void {
-    const { width, height } = this.engine.VID;
+    const { width, height } = this.engine.Screen;
     const loadingScreen = ClientGameAPI.loadingScreen;
 
     if (loadingScreen === null) {

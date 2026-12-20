@@ -189,7 +189,7 @@ export default class NewGameSettingsMenu {
       const profileName = engineAPI.GetCvar('_cl_name')?.string ?? '';
       engineAPI.SetCvar('hostname', NewGameSettingsMenu.#buildHostname(profileName));
 
-      if (engineAPI.SV.active) {
+      if (engineAPI.Session.hosting) {
         engineAPI.AppendConsoleText('disconnect\n');
       }
       Menu.ForceClose();

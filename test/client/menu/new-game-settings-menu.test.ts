@@ -75,7 +75,7 @@ void describe('Hellwave new game settings', () => {
 
   void test('Start disconnects first when a server is already active', () => {
     const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
-    engine.SV.active = true;
+    engine.Session.hosting = true;
 
     pressItem(getNewGamePage(), 0);
     pressItem(getNewGameSettingsPage(), -1);

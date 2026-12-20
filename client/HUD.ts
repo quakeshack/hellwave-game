@@ -105,7 +105,7 @@ export default class HellwaveHUD extends Q1HUD {
 
         case 'money':
           console.assert(typeof value === 'number');
-          this.inventory.money = [value as number, this.inventory.money[0], this.engine.CL.gametime];
+          this.inventory.money = [value as number, this.inventory.money[0], this.engine.Time.game];
           this.#buyMenu.refreshIfOpen();
           break;
 
@@ -131,18 +131,18 @@ export default class HellwaveHUD extends Q1HUD {
           break;
 
         case phases.gameover:
-          this.engine.PostProcess.setStack(gameoverPostProcessStack);
+          this.engine.PostProcess.SetStack(gameoverPostProcessStack);
           return;
 
         default:
           break;
       }
 
-      this.engine.PostProcess.clearStack();
+      this.engine.PostProcess.ClearStack();
     });
 
     clientEvents(this.engine).subscribe(clientEventName(clientEvent.MONEY_UPDATE), (newBalance: number): void => {
-      this.inventory.money = [newBalance, this.inventory.money[0], this.engine.CL.gametime];
+      this.inventory.money = [newBalance, this.inventory.money[0], this.engine.Time.game];
       this.#buyMenu.refreshIfOpen();
     });
 
@@ -169,12 +169,12 @@ export default class HellwaveHUD extends Q1HUD {
     this.#drawAccountBalance();
     this.#drawRoundStats();
     this.#drawBuyzonePrompt();
-    this.#buyMenu.tick(this.engine.CL.gametime);
+    this.#buyMenu.tick(this.engine.Time.game);
     this.#drawPlayerNames();
   }
 
   #drawPlayerNames(): void {
-    const entities = this.engine.GetVisibleEntities((entity: ClientEdict): boolean => entity.classname === 'player');
+    const entities = this.engine.IterateVisibleEntities((entity: ClientEdict): boolean => entity.classname === 'player');
 
     for (const entity of entities) {
       const playerName = this.#getPlayerName(entity);
@@ -183,7 +183,7 @@ export default class HellwaveHUD extends Q1HUD {
         continue;
       }
 
-      const distance = entity.origin.distanceTo(this.engine.CL.vieworigin);
+      const distance = entity.origin.distanceTo(this.engine.View.origin);
 
       if (distance > 512.0) {
         continue;
@@ -210,15 +210,15 @@ export default class HellwaveHUD extends Q1HUD {
 
     const scoreIndex = entity.num - 1;
 
-    if (scoreIndex < 0 || scoreIndex >= this.engine.CL.maxclients) {
+    if (scoreIndex < 0 || scoreIndex >= this.engine.Session.maxClients) {
       return null;
     }
 
-    if (entity.num === this.engine.CL.entityNum) {
+    if (entity.num === this.engine.View.entityNum) {
       return null;
     }
 
-    const score = this.engine.CL.score(scoreIndex);
+    const score = this.engine.Session.GetScore(scoreIndex);
 
     return score.isActive && score.name !== '' ? score.name : null;
   }
@@ -254,9 +254,9 @@ export default class HellwaveHUD extends Q1HUD {
     }
 
     if (active) {
-      this.engine.PostProcess.setStack(buymenuPostProcessStack);
+      this.engine.PostProcess.SetStack(buymenuPostProcessStack);
     } else {
-      this.engine.PostProcess.clearStack();
+      this.engine.PostProcess.ClearStack();
     }
   }
 
@@ -274,7 +274,7 @@ export default class HellwaveHUD extends Q1HUD {
     const color = new Vector(1.0, 1.0, 1.0);
     const newBalance = this.inventory.money[0] ?? 0;
     const oldBalance = this.inventory.money[1] ?? 0;
-    const colorComponent = Math.min(1.0, Math.max(0.0, (this.engine.CL.gametime - this.inventory.money[2]) / 3.0));
+    const colorComponent = Math.min(1.0, Math.max(0.0, (this.engine.Time.game - this.inventory.money[2]) / 3.0));
 
     if (newBalance > oldBalance) {
       color[0] = color[2] = colorComponent;
@@ -290,7 +290,7 @@ export default class HellwaveHUD extends Q1HUD {
       const roundString = `${this.stats!.round_current} / ${this.stats!.round_total}`;
 
       this.sbar.drawString(this.sbar.width - roundString.length * 16, -48, roundString, 2.0);
-      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * 7), -80, Q.secsToTime(this.stats!.phase_ending_time - this.engine.CL.gametime), 2.0);
+      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * 7), -80, Q.secsToTime(this.stats!.phase_ending_time - this.engine.Time.game), 2.0);
       return;
     }
 

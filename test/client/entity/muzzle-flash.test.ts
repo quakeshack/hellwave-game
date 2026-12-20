@@ -31,10 +31,10 @@ interface FlashStub {
 function createEngine(state: { time?: number; duration?: number } = {}) {
   const flashes: FlashStub[] = [];
   const models: string[] = [];
-  const clock = { time: state.time ?? 100, frametime: 0.016 };
+  const clock = { local: state.time ?? 100, frame: 0.016 };
   const engine = createInertEngineApi({
-    CL: clock,
-    ModForName: (name: string) => {
+    Time: clock,
+    GetModel: (name: string) => {
       models.push(name);
       return new BaseModel(name);
     },
@@ -60,7 +60,7 @@ function createEngine(state: { time?: number; duration?: number } = {}) {
         },
       });
     },
-    GetEntities: function* (filter: ((entity: ClientEdict) => boolean) | null = null) {
+    IterateEntities: function* (filter: ((entity: ClientEdict) => boolean) | null = null) {
       for (const entity of entities) {
         if (!filter || filter(entity)) {
           yield entity;
@@ -68,7 +68,7 @@ function createEngine(state: { time?: number; duration?: number } = {}) {
       }
     },
     GetMuzzleFlashOrigin: () => false,
-    AllocDlight: () => ({ origin: new Vector(), color: new Vector(), radius: 0, die: 0, minlight: 0 }),
+    AllocateDynamicLight: () => ({ origin: new Vector(), color: new Vector(), radius: 0, die: 0, minlight: 0 }),
     SetEntityJointAngles: () => false,
     SetEntityPitchesBody: () => {},
   });
@@ -172,11 +172,11 @@ void describe('MuzzleFlashClientEdictHandler think', () => {
     const handler = new CountingFlash(new ClientEdict(-1), engine);
 
     handler.spawn({ duration: 0.2 });
-    clock.time = 50.19;
+    clock.local = 50.19;
     handler.think();
     assert.equal(handler.removed, 0);
 
-    clock.time = 50.2;
+    clock.local = 50.2;
     handler.think();
     assert.equal(handler.removed, 1);
   });
@@ -186,9 +186,9 @@ void describe('MuzzleFlashClientEdictHandler think', () => {
     const handler = new CountingFlash(new ClientEdict(-1), engine);
 
     handler.spawn();
-    clock.time = 10.24;
+    clock.local = 10.24;
     handler.think();
-    clock.time = 10.26;
+    clock.local = 10.26;
     handler.think();
 
     assert.equal(handler.removed, 1);
@@ -215,16 +215,16 @@ void describe('HellwavePlayerClientEdictHandler', () => {
    * @param player The player.
    * @param clock The client clock.
    */
-  function shoot(player: ClientEdict, clock: { time: number }): void {
+  function shoot(player: ClientEdict, clock: { local: number }): void {
     player.muzzleFlashCount++;
-    player.muzzleFlashTime = clock.time;
+    player.muzzleFlashTime = clock.local;
   }
 
   void test('a shot makes one flash on the gun in the hand, not on the axe', () => {
     const { handler, player, gun, flashes, clock } = createPlayerWithGun();
     handler.emit(); // the first frame the handler sees the player
 
-    clock.time += 0.016;
+    clock.local += 0.016;
     shoot(player, clock);
     handler.emit();
 
@@ -236,7 +236,7 @@ void describe('HellwavePlayerClientEdictHandler', () => {
     const { handler, player, flashes, clock } = createPlayerWithGun();
     handler.emit();
 
-    clock.time += 0.1;
+    clock.local += 0.1;
     shoot(player, clock);
     player.effects = 0; // two datagrams in one frame: the bit is already gone when the handler looks
     handler.emit();
@@ -250,7 +250,7 @@ void describe('HellwavePlayerClientEdictHandler', () => {
     shoot(player, clock);
 
     for (let frame = 0; frame < 5; frame++) {
-      clock.time += 0.016;
+      clock.local += 0.016;
       handler.emit();
     }
 
@@ -262,7 +262,7 @@ void describe('HellwavePlayerClientEdictHandler', () => {
     handler.emit();
 
     for (let shot = 0; shot < 3; shot++) {
-      clock.time += 0.2;
+      clock.local += 0.2;
       shoot(player, clock);
       handler.emit();
     }
@@ -274,11 +274,11 @@ void describe('HellwavePlayerClientEdictHandler', () => {
     const { handler, player, flashes, clock } = createPlayerWithGun();
     handler.emit();
 
-    clock.time += 0.1;
+    clock.local += 0.1;
     shoot(player, clock);
     shoot(player, clock);
     handler.emit();
-    clock.time += 0.01;
+    clock.local += 0.01;
     shoot(player, clock);
     handler.emit();
 
@@ -290,8 +290,8 @@ void describe('HellwavePlayerClientEdictHandler', () => {
     handler.emit();
 
     shoot(player, clock);
-    clock.frametime = 0.4;
-    clock.time += 0.4;
+    clock.frame = 0.4;
+    clock.local += 0.4;
     handler.emit();
 
     assert.equal(flashes.length, 1);
@@ -302,7 +302,7 @@ void describe('HellwavePlayerClientEdictHandler', () => {
     handler.emit();
 
     shoot(player, clock);
-    clock.time += 3;
+    clock.local += 3;
     handler.emit();
 
     assert.equal(flashes.length, 0);
@@ -311,7 +311,7 @@ void describe('HellwavePlayerClientEdictHandler', () => {
   void test('a player the handler meets with shots already counted does not flash for them', () => {
     const { handler, player, flashes, clock } = createPlayerWithGun();
     player.muzzleFlashCount = 40;
-    player.muzzleFlashTime = clock.time;
+    player.muzzleFlashTime = clock.local;
 
     handler.emit();
 

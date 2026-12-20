@@ -185,7 +185,7 @@ export default class HellwaveBuyMenu {
 
     feedbackLabel.label = message;
     feedbackLabel.visible = true;
-    this.#feedbackExpiry = this.#engine.CL.gametime + FEEDBACK_DURATION_SECONDS;
+    this.#feedbackExpiry = this.#engine.Time.game + FEEDBACK_DURATION_SECONDS;
   }
 
   /**
