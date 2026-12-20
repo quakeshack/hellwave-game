@@ -38,7 +38,7 @@ export class HellwaveBossMonsterSpawnMarker extends InfoNotNullEntity {
     }
 
     // trigger all connected entities
-    for (const entity of this.findAllEntitiesByFieldAndValue('targetname', this.target)) {
+    for (const entity of this.iterateAllEntitiesByFieldAndValue('targetname', this.target)) {
       entity.use(usedByEntity);
     }
   }

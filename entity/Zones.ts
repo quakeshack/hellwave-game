@@ -47,36 +47,36 @@ export class BuyZoneEntity extends BaseTriggerEntity {
     }
   }
 
-  *#getConnectedLights(): Generator<LightEntity> {
+  *#iterateConnectedLights(): Generator<LightEntity> {
     if (this.target === null) {
       return;
     }
 
-    for (const entity of this.findAllEntitiesByFieldAndValue('targetname', this.target)) {
+    for (const entity of this.iterateAllEntitiesByFieldAndValue('targetname', this.target)) {
       if (entity instanceof LightEntity) {
         yield entity;
       }
     }
   }
 
-  *#getConnectedShutters(): Generator<BuyZoneShuttersEntity> {
+  *#iterateConnectedShutters(): Generator<BuyZoneShuttersEntity> {
     if (this.target === null) {
       return;
     }
 
-    for (const entity of this.findAllEntitiesByFieldAndValue('targetname', this.target)) {
+    for (const entity of this.iterateAllEntitiesByFieldAndValue('targetname', this.target)) {
       if (entity instanceof BuyZoneShuttersEntity) {
         yield entity;
       }
     }
   }
 
-  *#getPlayerSpawnzones(): Generator<PlayersSpawnZoneEntity> {
+  *#iteratePlayerSpawnzones(): Generator<PlayersSpawnZoneEntity> {
     if (this.target === null) {
       return;
     }
 
-    for (const entity of this.findAllEntitiesByFieldAndValue('targetname', this.target)) {
+    for (const entity of this.iterateAllEntitiesByFieldAndValue('targetname', this.target)) {
       if (entity instanceof PlayersSpawnZoneEntity) {
         yield entity;
       }
@@ -84,7 +84,7 @@ export class BuyZoneEntity extends BaseTriggerEntity {
   }
 
   #teleportPlayerOutOfBuyzone(player: HellwavePlayer): void {
-    const spawnzones = Array.from(this.#getPlayerSpawnzones())[0] ?? null;
+    const spawnzones = Array.from(this.#iteratePlayerSpawnzones())[0] ?? null;
 
     if (spawnzones === null) {
       this.engine.ConsoleWarning('no spawnzones found, cannot kick players out of buyzone\n');
@@ -107,7 +107,7 @@ export class BuyZoneEntity extends BaseTriggerEntity {
     this.engine.SpawnEntity(TeleportEffectEntity.classname, { origin: spawnpoint });
   }
 
-  *#getPlayers(): Generator<HellwavePlayer> {
+  *#iteratePlayers(): Generator<HellwavePlayer> {
     for (let i = 1; i <= this.engine.maxPlayers; i++) {
       const entity = this.engine.GetEdictById(i)?.entity ?? null;
 
@@ -129,7 +129,7 @@ export class BuyZoneEntity extends BaseTriggerEntity {
       return false;
     }
 
-    for (const shutter of this.#getConnectedShutters()) {
+    for (const shutter of this.#iterateConnectedShutters()) {
       if (shutter.isBlocking(player)) {
         return true;
       }
@@ -142,16 +142,16 @@ export class BuyZoneEntity extends BaseTriggerEntity {
   closeShop(): void {
     this.isOpen = false;
 
-    for (const light of this.#getConnectedLights()) {
+    for (const light of this.#iterateConnectedLights()) {
       light.off();
     }
 
-    for (const shutter of this.#getConnectedShutters()) {
+    for (const shutter of this.#iterateConnectedShutters()) {
       shutter.show();
     }
 
     // the trigger volume does not necessarily cover the shutters, so check both
-    for (const player of this.#getPlayers()) {
+    for (const player of this.#iteratePlayers()) {
       if (this.#wasRecentlyInside(player) || this.#isStuckInShutter(player)) {
         this.#teleportPlayerOutOfBuyzone(player);
       }
@@ -160,17 +160,17 @@ export class BuyZoneEntity extends BaseTriggerEntity {
 
   /** Opens the shop and moves out everyone caught in an inverted shutter. */
   openShop(): void {
-    for (const light of this.#getConnectedLights()) {
+    for (const light of this.#iterateConnectedLights()) {
       light.on();
     }
 
-    for (const shutter of this.#getConnectedShutters()) {
+    for (const shutter of this.#iterateConnectedShutters()) {
       shutter.hide();
     }
 
     this.isOpen = true;
 
-    for (const player of this.#getPlayers()) {
+    for (const player of this.#iteratePlayers()) {
       if (this.#isStuckInShutter(player)) {
         this.#teleportPlayerOutOfBuyzone(player);
       }

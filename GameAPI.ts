@@ -142,7 +142,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     super._precacheResources();
 
     // We almost spawn all entities dynamically, so force a precache for all relevant classes.
-    for (const entityClass of HellwaveServerGameAPI._entityRegistry.getAll()) {
+    for (const entityClass of HellwaveServerGameAPI._entityRegistry.iterateAll()) {
       if (entityClass.classname.startsWith('item_key')) {
         continue;
       }
