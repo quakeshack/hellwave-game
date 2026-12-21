@@ -53,7 +53,6 @@ function createStaticCvars(overrides: Partial<Record<keyof StaticCvars, Cvar>> =
  */
 function createMockServerEngine(): ReturnType<typeof createInertEngineApi> {
   const cvars: Record<string, Cvar> = {
-    teamplay: createMutableCvarStub(0),
     sv_gravity: createMutableCvarStub(800),
     sv_nextmap: createMutableCvarStub(0),
   };
