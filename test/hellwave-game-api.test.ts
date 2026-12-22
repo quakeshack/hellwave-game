@@ -117,9 +117,9 @@ void describe('Hellwave ServerGameAPI serialization', () => {
 });
 
 void describe('Hellwave ServerGameAPI.Init', () => {
-  void test('hw_rounds set during a map waits for the next one, kept to a game of at least two rounds', () => {
+  void test('hw_rounds set during a map waits for the next one, kept to a game of one to twelve rounds', () => {
     // GameManager.configure() used to clamp it to 1..12 at map start, and a change in the middle of a map was taken
-    // by the next game started on it; the variable says both now.
+    // by the next game started on it; the variable says both now. One round stays allowed, as test configs use it.
     const originalCvars = ServerGameAPI._cvars;
     const originalId1Cvars = Id1ServerGameAPI._cvars;
     const originalRegistry = Id1ServerGameAPI._entityRegistry;
@@ -142,16 +142,30 @@ void describe('Hellwave ServerGameAPI.Init', () => {
       const rounds = ServerGameAPI._cvars.rounds!;
       const gameAPI = new ServerGameAPI(createMockServerEngine());
 
-      rounds.set('1');
+      rounds.set('0');
       gameAPI.manager.configure();
 
-      assert.deepEqual([rounds.string, rounds.pending, gameAPI.manager.round_number_limit], ['10', '2', 10]);
+      assert.deepEqual([rounds.string, rounds.pending, gameAPI.manager.round_number_limit], ['10', '1', 10]);
 
       mapRunning = false;
       Cvar.ApplyLatched();
       gameAPI.manager.configure();
 
-      assert.equal(gameAPI.manager.round_number_limit, 2);
+      assert.equal(gameAPI.manager.round_number_limit, 1);
+
+      rounds.set('40');
+      Cvar.ApplyLatched();
+      gameAPI.manager.configure();
+
+      assert.equal(gameAPI.manager.round_number_limit, 12);
+
+      const quietTime = ServerGameAPI._cvars.quiettime!;
+
+      // The server took any quiet time before the variable declared a range; a test config sets 10 seconds.
+      quietTime.set('10');
+      assert.equal(gameAPI.quiettime, 10);
+      quietTime.set('-5');
+      assert.equal(gameAPI.quiettime, 0);
     } finally {
       ServerGameAPI.Shutdown();
       ServerGameAPI._cvars = originalCvars;

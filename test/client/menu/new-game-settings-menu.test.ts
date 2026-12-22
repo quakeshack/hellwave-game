@@ -62,6 +62,17 @@ void describe('Hellwave new game settings', () => {
     assert.deepEqual([itemAt(page, 2, NumberInput).min, itemAt(page, 2, NumberInput).max], [45, 75]);
   });
 
+  void test('Rounds and Quiet Time offer no less than a real game, though the variables accept less', () => {
+    // hw_rounds 1 and hw_quiet_time 0 are for testing from the console or a config.
+    const { getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
+
+    pressItem(getNewGamePage(), 0);
+    const page = getNewGameSettingsPage();
+
+    assert.deepEqual([itemAt(page, 0, NumberInput).min, itemAt(page, 0, NumberInput).max], [2, 12]);
+    assert.deepEqual([itemAt(page, 2, NumberInput).min, itemAt(page, 2, NumberInput).max], [30, 120]);
+  });
+
   void test('Start always hosts a multiplayer game on the selected map, never a bare singleplayer map', () => {
     const { engine, calls, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
 

@@ -7,6 +7,10 @@ import NewGameMenu from './NewGameMenu.ts';
 // set from MapDetails.maxplayers), applied to the NumberInput's `max` field in onEnter -- unlike
 // Rounds/Quiet Time/Private Game, this field's valid range depends on which map was picked.
 const MAX_PLAYERS_MIN = 2;
+// The least the menu offers. `hw_rounds` and `hw_quiet_time` accept less (one round, no quiet phase) for testing from
+// the console or a config; the menu keeps to what makes a game.
+const ROUNDS_MENU_MIN = 2;
+const QUIET_TIME_MENU_MIN = 30;
 const SETTINGS_PREVIEW_Y = 70;
 const SETTINGS_PREVIEW_WIDTH = 140;
 // Content-block sizing for centering the whole "map preview | Rounds/Private Game fields" group
@@ -55,7 +59,8 @@ export default class NewGameSettingsMenu {
    * through `engineAPI`, which would be both untestable here (this file's tests use
    * `engineAPI.GetCvar`/`SetCvar` mocks, not the real registry). `NumberInput` (rather than
    * `ColorPicker`, used for the same "closure-backed numeric field" shape before it existed) clamps
-   * at the range `hw_rounds` and `hw_quiet_time` declare, copied on `onEnter` (and, for Max Players,
+   * at the range `hw_rounds` and `hw_quiet_time` declare, copied on `onEnter` and never below
+   * `ROUNDS_MENU_MIN`/`QUIET_TIME_MENU_MIN` (and, for Max Players,
    * at `MAX_PLAYERS_MIN`/the selected map's own capacity) instead of wrapping, and draws the value
    * itself instead of it being baked into the label string. `hw_maxplayers` itself is only consumed downstream by
    * `StartGameHandler.startMultiplayerGame` (`ClientAPI.ts`), which reads it to build the
@@ -86,7 +91,7 @@ export default class NewGameSettingsMenu {
     let quietTimeCount = 0;
     let oldQuietTimeCount = 0;
 
-    // Rounds and Quiet Time take `min`/`max` from their variables every onEnter.
+    // Rounds and Quiet Time take `min`/`max` from their variables every onEnter, `min` no lower than the menu's own.
     const roundsInput = new NumberInput({
       label: 'Rounds',
       getValue: () => roundsCount,
@@ -137,9 +142,9 @@ export default class NewGameSettingsMenu {
         const rounds = engineAPI.GetCvar('hw_rounds')!;
         const quietTime = engineAPI.GetCvar('hw_quiet_time')!;
 
-        roundsInput.min = rounds.min!;
+        roundsInput.min = Math.max(rounds.min!, ROUNDS_MENU_MIN);
         roundsInput.max = rounds.max!;
-        quietTimeInput.min = quietTime.min!;
+        quietTimeInput.min = Math.max(quietTime.min!, QUIET_TIME_MENU_MIN);
         quietTimeInput.max = quietTime.max!;
         roundsCount = oldRoundsCount = NewGameSettingsMenu.#nextGameValue(rounds);
         quietTimeCount = oldQuietTimeCount = NewGameSettingsMenu.#nextGameValue(quietTime);
