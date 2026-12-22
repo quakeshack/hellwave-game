@@ -17,7 +17,7 @@ export class HellwavePlayerClientEdictHandler extends PlayerClientEdictHandler {
   override emit(): void {
     super.emit();
 
-    const time = this.engine.CL.time;
+    const time = this.engine.Time.local;
 
     // one sprite per shot, from the engine's count of the shots it read, not from sampling the bit: two datagrams in one frame set and clear it before this runs
     if (this._newShots > 0 && time - this.#lastFlashTime >= MIN_TIME_BETWEEN_FLASHES) {
@@ -30,7 +30,7 @@ export class HellwavePlayerClientEdictHandler extends PlayerClientEdictHandler {
    * Puts a flash on the weapon in the player's hand: the entity attached to the player that is a weapon with a muzzle.
    */
   #spawnFlash(): void {
-    for (const attached of this.engine.GetEntities((entity) => entity.attachmentParent === this.clientEdict && !entity.free)) {
+    for (const attached of this.engine.IterateEntities((entity) => entity.attachmentParent === this.clientEdict && !entity.free)) {
       if (MuzzleFlashClientEdictHandler.spawnOn(this.engine, attached)) {
         return;
       }

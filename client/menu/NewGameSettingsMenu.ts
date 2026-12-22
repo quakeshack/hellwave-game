@@ -1,24 +1,16 @@
-import type { Action, ClientEngineAPI } from '../../../../shared/GameInterfaces.ts';
+import type { Action, ClientEngineAPI, Cvar } from '../../../../shared/GameInterfaces.ts';
 
 import MenuCommon, { HEADER_FONT_GLYPH_HEIGHT, LABEL_LINE_HEIGHT } from './MenuCommon.ts';
 import NewGameMenu from './NewGameMenu.ts';
 
-// New-game settings screen: rounds bounds match hw_rounds's own registered range/default
-// (ServerGameAPI.Init, "Minimum 2, maximum 12") -- kept in sync manually since the Rounds
-// stepper reads/writes through engineAPI rather than binding to that cvar live (see build() for
-// why).
-const ROUNDS_MIN = 2;
-const ROUNDS_MAX = 12;
-const ROUNDS_DEFAULT = 10;
-// Quiet Time bounds/default mirror hw_quiet_time's own registered range/default
-// (ServerGameAPI.Init, "Minimum 30, maximum 120") -- same manual-sync rationale as Rounds above.
-const QUIET_TIME_MIN = 30;
-const QUIET_TIME_MAX = 120;
-const QUIET_TIME_DEFAULT = 90;
 // Max Players' own upper bound is the selected map's capacity (NewGameMenu.getSelectedMapMaxPlayers,
 // set from MapDetails.maxplayers), applied to the NumberInput's `max` field in onEnter -- unlike
 // Rounds/Quiet Time/Private Game, this field's valid range depends on which map was picked.
 const MAX_PLAYERS_MIN = 2;
+// The least the menu offers. `hw_rounds` and `hw_quiet_time` accept less (one round, no quiet phase) for testing from
+// the console or a config; the menu keeps to what makes a game.
+const ROUNDS_MENU_MIN = 2;
+const QUIET_TIME_MENU_MIN = 30;
 const SETTINGS_PREVIEW_Y = 70;
 const SETTINGS_PREVIEW_WIDTH = 140;
 // Content-block sizing for centering the whole "map preview | Rounds/Private Game fields" group
@@ -51,18 +43,26 @@ export default class NewGameSettingsMenu {
   }
 
   /**
+   * What the next game gets from a variable: the value waiting for the next map if there is one (`hw_rounds`
+   * latches), else the value in effect.
+   * @returns The value to show.
+   */
+  static #nextGameValue(variable: Cvar): number {
+    return variable.pending !== null ? Number(variable.pending) : variable.value;
+  }
+
+  /**
    * Registers 'hellwave_newgame_settings'. `hw_rounds`/`hw_maxplayers`/`hw_quiet_time`/`sv_public`
    * are read on `onEnter` and only committed (via `SetCvar`) if actually changed, same
    * load-then-commit shape as the profile page -- deliberately *not* a cvar-bound
    * `Slider`/`Toggle`, since those read/write the real engine `Cvar` registry directly rather than
    * through `engineAPI`, which would be both untestable here (this file's tests use
-   * `engineAPI.GetCvar`/`SetCvar` mocks, not the real registry) and, for
-   * `hw_rounds`/`hw_maxplayers`/`hw_quiet_time` specifically, moot before `ServerGameAPI.Init()`
-   * has ever registered them. `NumberInput` (rather than `ColorPicker`, used for the same
-   * "closure-backed numeric field" shape before it existed) clamps at `ROUNDS_MIN`/`ROUNDS_MAX`
-   * (and, for Max Players, `MAX_PLAYERS_MIN`/the selected map's own capacity; for Quiet Time,
-   * `QUIET_TIME_MIN`/`QUIET_TIME_MAX`) instead of wrapping, and draws the value itself instead of
-   * it being baked into the label string. `hw_maxplayers` itself is only consumed downstream by
+   * `engineAPI.GetCvar`/`SetCvar` mocks, not the real registry). `NumberInput` (rather than
+   * `ColorPicker`, used for the same "closure-backed numeric field" shape before it existed) clamps
+   * at the range `hw_rounds` and `hw_quiet_time` declare, copied on `onEnter` and never below
+   * `ROUNDS_MENU_MIN`/`QUIET_TIME_MENU_MIN` (and, for Max Players,
+   * at `MAX_PLAYERS_MIN`/the selected map's own capacity) instead of wrapping, and draws the value
+   * itself instead of it being baked into the label string. `hw_maxplayers` itself is only consumed downstream by
    * `StartGameHandler.startMultiplayerGame` (`ClientAPI.ts`), which reads it to build the
    * `maxplayers` console command sent right before `map` -- it has no other server-side meaning.
    * Starting always goes through `Menu.StartMultiplayerGame` -- hellwave has no real singleplayer
@@ -82,19 +82,18 @@ export default class NewGameSettingsMenu {
     const previewX = (viewport.width - (SETTINGS_PREVIEW_WIDTH + PREVIEW_GAP + FIELDS_COLUMN_WIDTH)) / 2;
     const fieldsLabelX = previewX + SETTINGS_PREVIEW_WIDTH + PREVIEW_GAP;
 
-    let roundsCount = ROUNDS_DEFAULT;
-    let oldRoundsCount = ROUNDS_DEFAULT;
+    let roundsCount = 0;
+    let oldRoundsCount = 0;
     let isPrivateGame = false;
     let oldIsPrivateGame = false;
     let maxPlayersCount = MAX_PLAYERS_MIN;
     let oldMaxPlayersCount = MAX_PLAYERS_MIN;
-    let quietTimeCount = QUIET_TIME_DEFAULT;
-    let oldQuietTimeCount = QUIET_TIME_DEFAULT;
+    let quietTimeCount = 0;
+    let oldQuietTimeCount = 0;
 
+    // Rounds and Quiet Time take `min`/`max` from their variables every onEnter, `min` no lower than the menu's own.
     const roundsInput = new NumberInput({
       label: 'Rounds',
-      min: ROUNDS_MIN,
-      max: ROUNDS_MAX,
       getValue: () => roundsCount,
       setValue: (value) => { roundsCount = value; },
     });
@@ -111,8 +110,6 @@ export default class NewGameSettingsMenu {
 
     const quietTimeInput = new NumberInput({
       label: 'Quiet Seconds',
-      min: QUIET_TIME_MIN,
-      max: QUIET_TIME_MAX,
       getValue: () => quietTimeCount,
       setValue: (value) => { quietTimeCount = value; },
     });
@@ -140,9 +137,18 @@ export default class NewGameSettingsMenu {
       items: [roundsInput, maxPlayersInput, quietTimeInput, privateToggle, startAction],
       onEscape: () => { Menu.Pop(); },
       onEnter: () => {
-        roundsCount = oldRoundsCount = engineAPI.GetCvar('hw_rounds')?.value ?? ROUNDS_DEFAULT;
+        // The game registers both at boot in every realm (the page gets the worker's through its cvar mirror), each
+        // with its range.
+        const rounds = engineAPI.GetCvar('hw_rounds')!;
+        const quietTime = engineAPI.GetCvar('hw_quiet_time')!;
+
+        roundsInput.min = Math.max(rounds.min!, ROUNDS_MENU_MIN);
+        roundsInput.max = rounds.max!;
+        quietTimeInput.min = Math.max(quietTime.min!, QUIET_TIME_MENU_MIN);
+        quietTimeInput.max = quietTime.max!;
+        roundsCount = oldRoundsCount = NewGameSettingsMenu.#nextGameValue(rounds);
+        quietTimeCount = oldQuietTimeCount = NewGameSettingsMenu.#nextGameValue(quietTime);
         isPrivateGame = oldIsPrivateGame = (engineAPI.GetCvar('sv_public')?.value ?? 1) === 0;
-        quietTimeCount = oldQuietTimeCount = engineAPI.GetCvar('hw_quiet_time')?.value ?? QUIET_TIME_DEFAULT;
 
         const mapMaxPlayers = Math.max(MAX_PLAYERS_MIN, NewGameMenu.getSelectedMapMaxPlayers());
         maxPlayersInput.max = mapMaxPlayers;
@@ -188,7 +194,7 @@ export default class NewGameSettingsMenu {
       const profileName = engineAPI.GetCvar('_cl_name')?.string ?? '';
       engineAPI.SetCvar('hostname', NewGameSettingsMenu.#buildHostname(profileName));
 
-      if (engineAPI.SV.active) {
+      if (engineAPI.Session.hosting) {
         engineAPI.AppendConsoleText('disconnect\n');
       }
       Menu.ForceClose();

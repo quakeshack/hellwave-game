@@ -75,7 +75,7 @@ function createMockGameAPI(overrides: MockGameOverrides = {}): HellwaveGame {
     GetEdictById() {
       return { entity: null };
     },
-    maxplayers: 0,
+    maxPlayers: 0,
     ...overrides.engine,
   });
 
@@ -269,7 +269,7 @@ void describe('BuyZoneEntity', () => {
 
     spawnzone.spawnpoints = [targetPoint];
     zone.target = 'buyzone_links';
-    zone.findAllEntitiesByFieldAndValue = foundEntities([spawnzone]);
+    zone.iterateAllEntitiesByFieldAndValue = foundEntities([spawnzone]);
 
     zone.touch(player);
 
@@ -291,7 +291,7 @@ void describe('BuyZoneEntity', () => {
     const zone = new BuyZoneEntity(null, createMockGameAPI({
       time: 10.05,
       engine: {
-        maxplayers: 2,
+        maxPlayers: 2,
         GetEdictById(edictNum: number) {
           if (edictNum === 1) {
             return { entity: playerOne };
@@ -322,7 +322,7 @@ void describe('BuyZoneEntity', () => {
     zone.isOpen = true;
     zone._playerInsideTime[1] = 10.0;
     zone._playerInsideTime[2] = 5.0;
-    zone.findAllEntitiesByFieldAndValue = foundEntities([light, shutter, spawnzone]);
+    zone.iterateAllEntitiesByFieldAndValue = foundEntities([light, shutter, spawnzone]);
 
     zone.closeShop();
 
@@ -343,7 +343,7 @@ void describe('BuyZoneEntity', () => {
     const zone = new BuyZoneEntity(null, createMockGameAPI({
       time: 10.05,
       engine: {
-        maxplayers: 2,
+        maxPlayers: 2,
         GetEdictById(edictNum: number) {
           if (edictNum === 1) {
             return { entity: playerOne };
@@ -366,7 +366,7 @@ void describe('BuyZoneEntity', () => {
 
     zone.target = 'buyzone_links';
     zone._playerInsideTime[1] = 10.0;
-    zone.findAllEntitiesByFieldAndValue = foundEntities([spawnzone]);
+    zone.iterateAllEntitiesByFieldAndValue = foundEntities([spawnzone]);
 
     zone.closeShop();
 
@@ -398,7 +398,7 @@ function createShutterScene(options: { playerSolid?: Player['solid']; style?: nu
   const zone = new BuyZoneEntity(null, createMockGameAPI({
     time: 10,
     engine: {
-      maxplayers: 1,
+      maxPlayers: 1,
       GetEdictById() {
         return { entity: player };
       },
@@ -411,7 +411,7 @@ function createShutterScene(options: { playerSolid?: Player['solid']; style?: nu
   };
   spawnzone.spawnpoints = [new Vector(10, 20, 30)];
   zone.target = 'buyzone_links';
-  zone.findAllEntitiesByFieldAndValue = foundEntities([shutter, spawnzone]);
+  zone.iterateAllEntitiesByFieldAndValue = foundEntities([shutter, spawnzone]);
 
   return { zone, player, shutter };
 }
@@ -492,7 +492,7 @@ void describe('Spawnzone sampling', () => {
     let unsetModelCalls = 0;
     const zone = new PlayersSpawnZoneEntity(null, createMockGameAPI({
       engine: {
-        maxplayers: 2,
+        maxPlayers: 2,
       },
     })).initializeEntity();
 

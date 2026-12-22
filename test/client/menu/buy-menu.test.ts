@@ -162,13 +162,13 @@ void describe('buy menu as a real menu page', () => {
     const { engine } = createBuyMenuHud({ buyzone: 1, money: 0 }, {
       PostProcess: {
         // the tints of the HUD have channels of their own, this is about the buy menu's
-        setStack(stack: PostProcessStack, options?: PostProcessStackOptions): void {
+        SetStack(stack: PostProcessStack, options?: PostProcessStackOptions): void {
           if (options?.channel === undefined) {
             postProcessSetStacks.push(stack);
           }
         },
-        clearStack() { postProcessSetStacks.push(null); },
-        hasStack() { return postProcessSetStacks.at(-1) !== null; },
+        ClearStack() { postProcessSetStacks.push(null); },
+        HasStack() { return postProcessSetStacks.at(-1) !== null; },
       },
     });
 
@@ -283,7 +283,7 @@ void describe('buy menu as a real menu page', () => {
     hud.draw(); // still within the expiry window
     assert.equal(feedbackLabel.visible, true);
 
-    engine.CL.gametime += 10;
+    engine.Time.game += 10;
     hud.draw();
     assert.equal(feedbackLabel.visible, false);
   });

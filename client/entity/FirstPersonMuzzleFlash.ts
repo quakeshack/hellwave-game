@@ -37,25 +37,25 @@ export class FirstPersonMuzzleFlash {
       return;
     }
 
-    const clock = this.#engine.CL;
+    const clock = this.#engine.Time;
     const fresh = this.#shotsSeen === null ? 0 : player.muzzleFlashCount - this.#shotsSeen;
 
     this.#shotsSeen = player.muzzleFlashCount;
 
     // the shot was stamped with the clock as it stood when the frame began to read messages, so by now it is one frame old whatever happened
-    if (fresh <= 0 || clock.time - player.muzzleFlashTime >= SHOT_FRESH_TIME + clock.frametime || clock.time - this.#lastFlashTime < MIN_TIME_BETWEEN_FLASHES) {
+    if (fresh <= 0 || clock.local - player.muzzleFlashTime >= SHOT_FRESH_TIME + clock.frame || clock.local - this.#lastFlashTime < MIN_TIME_BETWEEN_FLASHES) {
       return;
     }
 
     const viewmodel = this.#engine.GetViewmodelEntity();
 
     if (viewmodel !== null && MuzzleFlashClientEdictHandler.spawnOn(this.#engine, viewmodel)) {
-      this.#lastFlashTime = clock.time;
+      this.#lastFlashTime = clock.local;
     }
   }
 
   #findLocalPlayer(): ClientEdict | null {
-    const [player = null] = this.#engine.GetEntities((candidate) => candidate.num === this.#engine.CL.entityNum);
+    const [player = null] = this.#engine.IterateEntities((candidate) => candidate.num === this.#engine.View.entityNum);
 
     return player;
   }
