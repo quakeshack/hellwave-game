@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import type Cvar from '../../../engine/common/Cvar.ts';
+import Cvar from '../../../engine/common/Cvar.ts';
+import type { CvarOptions } from '../../../shared/GameInterfaces.ts';
+import type EntityRegistry from '../../id1/helper/Registry.ts';
 import { createMutableCvarStub } from '../../../../test/support/cvarStub.ts';
-import { createInertEdict, createInertEngineApi } from '../../../../test/support/entityMocks.ts';
+import { createInertEdict, createInertEngineApi, createInertGameApi } from '../../../../test/support/entityMocks.ts';
 import { serializableFieldsOf } from '../../../../test/support/serialization.ts';
 
 await import('../../id1/GameAPI.ts');
@@ -51,7 +53,6 @@ function createStaticCvars(overrides: Partial<Record<keyof StaticCvars, Cvar>> =
  */
 function createMockServerEngine(): ReturnType<typeof createInertEngineApi> {
   const cvars: Record<string, Cvar> = {
-    teamplay: createMutableCvarStub(0),
     sv_gravity: createMutableCvarStub(800),
     sv_nextmap: createMutableCvarStub(0),
   };
@@ -65,7 +66,7 @@ function createMockServerEngine(): ReturnType<typeof createInertEngineApi> {
         return () => {};
       },
     },
-    maxplayers: 1,
+    maxPlayers: 1,
   });
 }
 
@@ -115,8 +116,68 @@ void describe('Hellwave ServerGameAPI serialization', () => {
   });
 });
 
+void describe('Hellwave ServerGameAPI.Init', () => {
+  void test('hw_rounds set during a map waits for the next one, kept to a game of one to twelve rounds', () => {
+    // GameManager.configure() used to clamp it to 1..12 at map start, and a change in the middle of a map was taken
+    // by the next game started on it; the variable says both now. One round stays allowed, as test configs use it.
+    const originalCvars = ServerGameAPI._cvars;
+    const originalId1Cvars = Id1ServerGameAPI._cvars;
+    const originalRegistry = Id1ServerGameAPI._entityRegistry;
+    const originalRealmState = Cvar.realmState;
+    let mapRunning = true;
+
+    try {
+      ServerGameAPI._cvars = createStaticCvars();
+      Id1ServerGameAPI._cvars = createStaticCvars();
+      // Init hands id1's registry the engine as well; the entities are not what this test is about.
+      Id1ServerGameAPI._entityRegistry = { initializeAll() {} } as unknown as EntityRegistry;
+      Cvar.realmState = { isServerActive: () => mapRunning, reportedCheats: () => undefined, isMapRunning: () => mapRunning };
+
+      ServerGameAPI.Init(createInertEngineApi({
+        RegisterCvar(name: string, value: string, flags = 0, description: string | null = null, options: CvarOptions = {}): Cvar {
+          return new Cvar(name, value, flags, description, options);
+        },
+      }));
+
+      const rounds = ServerGameAPI._cvars.rounds!;
+      const gameAPI = new ServerGameAPI(createMockServerEngine());
+
+      rounds.set('0');
+      gameAPI.manager.configure();
+
+      assert.deepEqual([rounds.string, rounds.pending, gameAPI.manager.round_number_limit], ['10', '1', 10]);
+
+      mapRunning = false;
+      Cvar.ApplyLatched();
+      gameAPI.manager.configure();
+
+      assert.equal(gameAPI.manager.round_number_limit, 1);
+
+      rounds.set('40');
+      Cvar.ApplyLatched();
+      gameAPI.manager.configure();
+
+      assert.equal(gameAPI.manager.round_number_limit, 12);
+
+      const quietTime = ServerGameAPI._cvars.quiettime!;
+
+      // The server took any quiet time before the variable declared a range; a test config sets 10 seconds.
+      quietTime.set('10');
+      assert.equal(gameAPI.quiettime, 10);
+      quietTime.set('-5');
+      assert.equal(gameAPI.quiettime, 0);
+    } finally {
+      ServerGameAPI.Shutdown();
+      ServerGameAPI._cvars = originalCvars;
+      Id1ServerGameAPI._cvars = originalId1Cvars;
+      Id1ServerGameAPI._entityRegistry = originalRegistry;
+      Cvar.realmState = originalRealmState;
+    }
+  });
+});
+
 void describe('Hellwave ServerGameAPI lifecycle', () => {
-  void test('subscribes the round manager during init and clamps the round limit', () => {
+  void test('subscribes the round manager during init and takes the round limit from hw_rounds', () => {
     const originalCvars = ServerGameAPI._cvars;
     let subscribed = 0;
     let precachedResources = false;
@@ -124,10 +185,9 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
 
     try {
       ServerGameAPI._cvars = createStaticCvars({
-        rounds: createMutableCvarStub(20),
+        rounds: createMutableCvarStub(6),
         coop: createMutableCvarStub(1),
         deathmatch: createMutableCvarStub(1),
-        skill: createMutableCvarStub(9),
       });
 
       const gameAPI = new ServerGameAPI(createMockServerEngine());
@@ -146,10 +206,9 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
       assert.equal(gameAPI.mapname, 'hw_e1m2');
       assert.equal(gameAPI.serverflags, 7);
       assert.equal(subscribed, 1);
-      assert.equal(gameAPI.manager.round_number_limit, 12);
+      assert.equal(gameAPI.manager.round_number_limit, 6);
       assert.equal(ServerGameAPI._cvars.coop?.value, 1);
       assert.equal(ServerGameAPI._cvars.deathmatch?.value, 0);
-      assert.equal(ServerGameAPI._cvars.skill?.value, 3);
       assert.equal(precachedResources, true);
       assert.equal(initializedNextMap, true);
     } finally {
@@ -191,5 +250,17 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
       ['manager.disconnected', playerEntity],
       ['manager.begin', playerEntity],
     ]);
+  });
+});
+
+void describe('Hellwave link boxes', () => {
+  void test('links id1\'s entities and its own with bare boxes: no 1-unit padding, items picked up only by touching them', async () => {
+    const { ItemShellsEntity } = await import('../../id1/entity/Items.ts');
+    const { HellwaveBackpackEntity } = await import('../entity/Items.ts');
+    const game = createInertGameApi();
+
+    assert.equal(new HellwavePlayer(null, game).linkPadding, null);
+    assert.equal(new ItemShellsEntity(null, game).linkPadding, null);
+    assert.equal(new HellwaveBackpackEntity(null, game).linkPadding, null);
   });
 });

@@ -47,6 +47,7 @@ featureFlags.push(
   'draw-bullet-hole-decals', // draw bullet holes
   'correct-ballistic-grenades', // zombies and ogres toss properly
   'monsters-dangerous-liquids', // monsters take damage from lava and slime
+  'unpadded-link-boxes', // bare link boxes: no 1-unit padding, items picked up only by touching them
 );
 
 const entityClasses = [
@@ -141,7 +142,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     super._precacheResources();
 
     // We almost spawn all entities dynamically, so force a precache for all relevant classes.
-    for (const entityClass of HellwaveServerGameAPI._entityRegistry.getAll()) {
+    for (const entityClass of HellwaveServerGameAPI._entityRegistry.iterateAll()) {
       if (entityClass.classname.startsWith('item_key')) {
         continue;
       }
@@ -193,10 +194,10 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
 
     Object.assign(this._cvars, id1ServerGameAPI._cvars);
 
-    this._cvars.rounds = serverEngineAPI.RegisterCvar('hw_rounds', '10', cvarFlags.SERVER, 'Number of rounds to play in a map. Must be set before the map starts. Minimum 2, maximum 12.');
+    this._cvars.rounds = serverEngineAPI.RegisterCvar('hw_rounds', '10', cvarFlags.SERVER | cvarFlags.LATCH, 'Number of rounds to play in a map.', { min: 1, max: 12, integer: true });
     this._cvars.roundCurrent = serverEngineAPI.RegisterCvar('hw_round_current', '0', cvarFlags.SERVER | cvarFlags.READONLY, 'Current round number, mirrored for the session list. Set by GameManager, not user-settable.');
     this._cvars.maxplayers = serverEngineAPI.RegisterCvar('hw_maxplayers', '4', cvarFlags.ARCHIVE, 'Player slot count for the next hosted game, applied via the "maxplayers" command before the map starts. Must not exceed the selected map\'s own player capacity.');
-    this._cvars.quiettime = serverEngineAPI.RegisterCvar('hw_quiet_time', '90', cvarFlags.ARCHIVE, 'Duration of quiet phase in seconds. During quiet phase players can buy items. Minimum 30, maximum 120.');
+    this._cvars.quiettime = serverEngineAPI.RegisterCvar('hw_quiet_time', '90', cvarFlags.ARCHIVE, 'Duration of quiet phase in seconds. During quiet phase players can buy items. Set to 0 to skip the quiet phase.', { min: 0, max: 120 });
     this._cvars.normaltime = serverEngineAPI.RegisterCvar('hw_normal_time', '90', 0, 'How many seconds of normal phase before action phase. Set to 0 to disable normal phase.');
     this._cvars.maxmonstersalive = serverEngineAPI.RegisterCvar('hw_monsters_alive', '20', 0, 'Maximum number of monsters alive at a time per player. 0 = no limit.');
     this._cvars.debug_spawnpoints = serverEngineAPI.RegisterCvar('hw_debug_spawnpoints', '0', cvarFlags.CHEAT, 'If set to 1, spawn points will be visualized with debug markers.');

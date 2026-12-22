@@ -72,7 +72,7 @@ export class MuzzleFlashClientEdictHandler extends BaseClientEdictHandler {
     const modelName = flashModelName(family, 1 + Math.floor(Math.random() * VARIANTS));
     const flash = engine.SpawnClientEntity(MuzzleFlashClientEdictHandler.classname, { persistent: false });
 
-    flash.model = engine.ModForName(modelName);
+    flash.model = engine.GetModel(modelName);
     // a fresh entity has non-finite origin and angles; here they are the offset from the tag, and the roll turns the picture
     flash.origin.clear();
     flash.angles.setTo(0.0, 0.0, Math.random() * 360.0);
@@ -85,11 +85,11 @@ export class MuzzleFlashClientEdictHandler extends BaseClientEdictHandler {
   override spawn(parameters?: ClientSpawnParameters): void {
     const duration = parameters?.duration;
 
-    this.#dieTime = this.engine.CL.time + (typeof duration === 'number' && Number.isFinite(duration) ? duration : 0.25);
+    this.#dieTime = this.engine.Time.local + (typeof duration === 'number' && Number.isFinite(duration) ? duration : 0.25);
   }
 
   override think(): void {
-    if (this.engine.CL.time >= this.#dieTime) {
+    if (this.engine.Time.local >= this.#dieTime) {
       this.remove();
     }
   }

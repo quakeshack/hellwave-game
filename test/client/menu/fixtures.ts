@@ -102,6 +102,10 @@ export function createMainMenuRig(HellwaveMenu: { Init(engineAPI: ClientEngineAP
 
   const engine = createMockClientEngine({ ...engineOverrides, Menu: menuAPI });
 
+  // The game's server side registers these at boot in every realm, before any menu opens.
+  engine.RegisterCvar('hw_rounds', '10', 0, null, { min: 1, max: 12, integer: true });
+  engine.RegisterCvar('hw_quiet_time', '90', 0, null, { min: 0, max: 120 });
+
   HellwaveMenu.Init(asClientEngineAPI(engine));
 
   /**

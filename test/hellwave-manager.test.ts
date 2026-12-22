@@ -78,10 +78,10 @@ function createMockGame(overrides: MockGameOverrides = {}) {
     PlayTrack(trackNumber: number): void {
       playTracks.push(trackNumber);
     },
-    FindAllByFilter() {
+    IterateByFilter() {
       return [];
     },
-    GetClients() {
+    IterateClients() {
       return [];
     },
     ChangeLevel() {
@@ -179,7 +179,7 @@ void describe('GameManager', () => {
     const activePlayer = createPlayerStub();
     const { game, published, playTracks, setCvars } = createMockGame({
       engine: {
-        GetClients() {
+        IterateClients() {
           return [
             { entity: activePlayer },
             { entity: spectator },

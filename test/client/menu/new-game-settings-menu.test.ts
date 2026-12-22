@@ -3,7 +3,6 @@ import { describe, test } from 'node:test';
 
 import { K } from '../../../../../shared/Keys.ts';
 import { Action, NumberInput, Toggle } from '../../../../../engine/client/menu/MenuItem.ts';
-import type { MockClientEngine } from '../../../../id1/test/client/fixtures.ts';
 import { createMainMenuRig, pressItem, layoutOf, itemAt } from './fixtures.ts';
 
 await import('../../../../id1/GameAPI.ts');
@@ -28,20 +27,16 @@ void describe('Hellwave new game settings', () => {
     assert.equal(itemAt(page, 3, Toggle).getValue(), 1); // private toggle is "on"
   });
 
-  void test('defaults to 10 rounds, the map\'s own capacity, 90s quiet time, and public when the cvars have never been set', () => {
-    // The real engine's GetCvar() returns null for a cvar that was never registered (Cvar.FindVar
-    // semantics); the mock auto-vivifies instead, so this override restores the real contract for
-    // this one test.
-    const { getNewGamePage, getNewGameSettingsPage } = // The mock engine's type has GetCvar answer a cvar always.
-    createMainMenuRig(HellwaveMenu, { GetCvar: (() => null) as unknown as MockClientEngine['GetCvar'] });
+  void test('shows the rounds waiting for the next map, which is what the game started from here gets', () => {
+    // hw_rounds latches: typed during a map, the value in effect stays until the next one.
+    const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
+    engine.GetCvar('hw_rounds').pending = '4';
 
     pressItem(getNewGamePage(), 0);
-    const page = getNewGameSettingsPage();
+    pressItem(getNewGameSettingsPage(), -1); // Start, no changes made
 
-    assert.equal(itemAt(page, 0, NumberInput).getValue(), 10);
-    assert.equal(itemAt(page, 1, NumberInput).getValue(), 4); // hw_doom's own MapDetails.maxplayers cap
-    assert.equal(itemAt(page, 2, NumberInput).getValue(), 90);
-    assert.equal(itemAt(page, 3, Toggle).getValue(), 0); // public by default
+    assert.equal(itemAt(getNewGameSettingsPage(), 0, NumberInput).getValue(), 4);
+    assert.deepEqual(engine.cvarSets.filter(([name]) => name === 'hw_rounds'), []);
   });
 
   void test('clamps a stored max-players value that exceeds the selected map\'s capacity', () => {
@@ -54,14 +49,28 @@ void describe('Hellwave new game settings', () => {
     assert.equal(itemAt(page, 1, NumberInput).getValue(), 4);
   });
 
-  void test('Quiet Time field is bounded to 30-120 seconds', () => {
+  void test('Rounds and Quiet Time keep to the range their variables declare', () => {
+    const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
+    // Not the game's ranges, so the fields can only have them from the variables.
+    engine.RegisterCvar('hw_rounds', '5', 0, null, { min: 3, max: 7, integer: true });
+    engine.RegisterCvar('hw_quiet_time', '50', 0, null, { min: 45, max: 75 });
+
+    pressItem(getNewGamePage(), 0);
+    const page = getNewGameSettingsPage();
+
+    assert.deepEqual([itemAt(page, 0, NumberInput).min, itemAt(page, 0, NumberInput).max], [3, 7]);
+    assert.deepEqual([itemAt(page, 2, NumberInput).min, itemAt(page, 2, NumberInput).max], [45, 75]);
+  });
+
+  void test('Rounds and Quiet Time offer no less than a real game, though the variables accept less', () => {
+    // hw_rounds 1 and hw_quiet_time 0 are for testing from the console or a config.
     const { getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
 
     pressItem(getNewGamePage(), 0);
     const page = getNewGameSettingsPage();
 
-    assert.equal(itemAt(page, 2, NumberInput).min, 30);
-    assert.equal(itemAt(page, 2, NumberInput).max, 120);
+    assert.deepEqual([itemAt(page, 0, NumberInput).min, itemAt(page, 0, NumberInput).max], [2, 12]);
+    assert.deepEqual([itemAt(page, 2, NumberInput).min, itemAt(page, 2, NumberInput).max], [30, 120]);
   });
 
   void test('Start always hosts a multiplayer game on the selected map, never a bare singleplayer map', () => {
@@ -77,7 +86,7 @@ void describe('Hellwave new game settings', () => {
 
   void test('Start disconnects first when a server is already active', () => {
     const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
-    engine.SV.active = true;
+    engine.Session.hosting = true;
 
     pressItem(getNewGamePage(), 0);
     pressItem(getNewGameSettingsPage(), -1);
