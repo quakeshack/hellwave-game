@@ -183,7 +183,7 @@ void describe('HellwavePlayer', () => {
     assert.deepEqual(sounds, [{ soundChannel: channel.CHAN_WEAPON, soundName: 'weapons/lock4.wav' }]);
     assert.deepEqual(dispatchedEvents, [
       [clientEvent.MONEY_UPDATE, 300],
-      [clientEvent.BUY_MESSAGE, `bought ${buyMenuItems[2].label}!`],
+      [clientEvent.BUY_MESSAGE, `bought ${buyMenuItems[2].label}!`, 2],
     ]);
   });
 
@@ -195,7 +195,7 @@ void describe('HellwavePlayer', () => {
 
     assert.equal(player.money, 0);
     assert.deepEqual(dispatchedEvents, [
-      [clientEvent.BUY_MESSAGE, `you need ${formatMoney(buyMenuItems[2].cost)} to buy that!`],
+      [clientEvent.BUY_MESSAGE, `you need ${formatMoney(buyMenuItems[2].cost)} to buy that!`, null],
     ]);
   });
 
@@ -207,7 +207,7 @@ void describe('HellwavePlayer', () => {
 
     assert.equal(player.money, 500);
     assert.deepEqual(dispatchedEvents, [
-      [clientEvent.BUY_MESSAGE, `you can't carry more ${buyMenuItems[1].label}`],
+      [clientEvent.BUY_MESSAGE, `you can't carry more ${buyMenuItems[1].label}`, null],
     ]);
   });
 
@@ -219,7 +219,7 @@ void describe('HellwavePlayer', () => {
 
     assert.equal(player.money, 500);
     assert.deepEqual(dispatchedEvents, [
-      [clientEvent.BUY_MESSAGE, 'you are not in a buyzone!'],
+      [clientEvent.BUY_MESSAGE, 'you are not in a buyzone!', null],
     ]);
   });
 
@@ -235,7 +235,7 @@ void describe('HellwavePlayer', () => {
     assert.equal(player.money, 300);
     assert.deepEqual(dispatchedEvents, [
       [clientEvent.MONEY_UPDATE, 300],
-      [clientEvent.BUY_MESSAGE, `bought ${buyMenuItems[2].label}!`],
+      [clientEvent.BUY_MESSAGE, `bought ${buyMenuItems[2].label}!`, 2],
     ]);
   });
 

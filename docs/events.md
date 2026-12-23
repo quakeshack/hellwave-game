@@ -26,5 +26,5 @@ and their arguments are `HellwaveClientEventArguments` in `Events.ts`. All of th
 | client.event-received.201 | 1. seconds remaining | `ROUND_TIME`: update on round time. Nothing sends it yet. |
 | client.event-received.202 | any | `ROUND_PHASE`: update on round phase. Nothing sends it yet. |
 | client.event-received.203 | 1. to n. waypoints (`Vector`) | `NAV_HINT`: a navigation hint, the points of a path to draw. |
-| client.event-received.204 | 1. message | `BUY_MESSAGE`: the answer to a purchase, to be shown to the player. The server sends exactly one for every purchase it handles, accepted or refused, and the client's queue (`client/menu/PurchaseQueue.ts`) sends the next purchase when it arrives: a new way out of `_buyMenuPurchase()` has to send one too, and nothing else may. |
+| client.event-received.204 | 1. message, 2. id of the bought item (1 to 9), `null` when refused | `BUY_MESSAGE`: the answer to a purchase. The message is to be shown to the player, the card of the bought item flashes. The server sends exactly one for every purchase it handles, accepted or refused, and the client's queue (`client/menu/PurchaseQueue.ts`) sends the next purchase when it arrives: a new way out of `_buyMenuPurchase()` has to send one too, and nothing else may. |
 

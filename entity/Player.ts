@@ -56,6 +56,9 @@ export interface BuyMenuItem {
   /** The skin of that model, 0 when missing. */
   readonly skin?: number;
 
+  /** The item flag that says the player owns it, missing for what is no weapon. */
+  readonly weapon?: items;
+
   /** An entity the player picks up on the spot. */
   readonly entityClass?: BuyMenuEntityClass;
   readonly spawnflags?: number;
@@ -75,11 +78,14 @@ export interface BuyMenuItem {
  * The rule for every weapon: it can be bought while the player does not own it or has room for its ammo.
  * @param weapon The item flag of the weapon.
  * @param ammoSlot The ammo that comes with it.
- * @returns The item's `available()`.
+ * @returns The item's `weapon` and `available()`.
  */
-function weaponAvailability(weapon: items, ammoSlot: AmmoSlot): BuyMenuItem['available'] {
-  return (context: BuyMenuAvailabilityContext): boolean => (context.items & weapon) === 0
-    || context[ammoSlot] < HellwavePlayer._backpackLimits[ammoSlot];
+function weaponRules(weapon: items, ammoSlot: AmmoSlot): Required<Pick<BuyMenuItem, 'weapon' | 'available'>> {
+  return {
+    weapon,
+    available: (context: BuyMenuAvailabilityContext): boolean => (context.items & weapon) === 0
+      || context[ammoSlot] < HellwavePlayer._backpackLimits[ammoSlot],
+  };
 }
 
 export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
@@ -99,7 +105,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     grants: '20 shells',
     model: 'progs/g_shot1.mdl',
     backpack: { items: items.IT_SHOTGUN | items.IT_SHELLS, ammo_shells: 20 },
-    available: weaponAvailability(items.IT_SHOTGUN, 'ammo_shells'),
+    ...weaponRules(items.IT_SHOTGUN, 'ammo_shells'),
   },
 
   3: {
@@ -109,7 +115,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     model: 'progs/g_shot.mdl',
     entityClass: WeaponSuperShotgun,
     backpack: { items: items.IT_SHOTGUN | items.IT_SHELLS, ammo_shells: 50 },
-    available: weaponAvailability(items.IT_SUPER_SHOTGUN, 'ammo_shells'),
+    ...weaponRules(items.IT_SUPER_SHOTGUN, 'ammo_shells'),
   },
 
   4: {
@@ -119,7 +125,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     model: 'progs/g_nail.mdl',
     entityClass: WeaponNailgun,
     backpack: { items: items.IT_NAILS, ammo_nails: 100 },
-    available: weaponAvailability(items.IT_NAILGUN, 'ammo_nails'),
+    ...weaponRules(items.IT_NAILGUN, 'ammo_nails'),
   },
 
   5: {
@@ -129,7 +135,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     model: 'progs/g_nail2.mdl',
     entityClass: WeaponSuperNailgun,
     backpack: { items: items.IT_NAILS, ammo_nails: 200 },
-    available: weaponAvailability(items.IT_SUPER_NAILGUN, 'ammo_nails'),
+    ...weaponRules(items.IT_SUPER_NAILGUN, 'ammo_nails'),
   },
 
   6: {
@@ -138,7 +144,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     grants: '5 rockets',
     model: 'progs/g_rock.mdl',
     entityClass: WeaponGrenadeLauncher,
-    available: weaponAvailability(items.IT_GRENADE_LAUNCHER, 'ammo_rockets'),
+    ...weaponRules(items.IT_GRENADE_LAUNCHER, 'ammo_rockets'),
   },
 
   7: {
@@ -147,7 +153,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     grants: '5 rockets',
     model: 'progs/g_rock2.mdl',
     entityClass: WeaponRocketLauncher,
-    available: weaponAvailability(items.IT_ROCKET_LAUNCHER, 'ammo_rockets'),
+    ...weaponRules(items.IT_ROCKET_LAUNCHER, 'ammo_rockets'),
   },
 
   8: {
@@ -157,7 +163,7 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
     model: 'progs/g_light.mdl',
     entityClass: WeaponThunderbolt,
     backpack: { items: items.IT_CELLS, ammo_cells: 300 },
-    available: weaponAvailability(items.IT_LIGHTNING, 'ammo_cells'),
+    ...weaponRules(items.IT_LIGHTNING, 'ammo_cells'),
   },
 
   9: {
@@ -493,30 +499,30 @@ export default class HellwavePlayer extends PlayerEntity {
    */
   protected _buyMenuPurchase(item: BuyMenuItemId): void {
     if (this.buyzone !== 1) {
-      this.dispatchEvent(clientEvent.BUY_MESSAGE, 'you are not in a buyzone!');
+      this.dispatchEvent(clientEvent.BUY_MESSAGE, 'you are not in a buyzone!', null);
       return;
     }
 
     const menuItem = buyMenuItems[item];
 
     if (!menuItem) {
-      this.dispatchEvent(clientEvent.BUY_MESSAGE, `invalid buy menu item ${item}!`);
+      this.dispatchEvent(clientEvent.BUY_MESSAGE, `invalid buy menu item ${item}!`, null);
       return;
     }
 
     if (!menuItem.available(this)) {
-      this.dispatchEvent(clientEvent.BUY_MESSAGE, `you can't carry more ${menuItem.label}`);
+      this.dispatchEvent(clientEvent.BUY_MESSAGE, `you can't carry more ${menuItem.label}`, null);
       return;
     }
 
     if (this.money < menuItem.cost) {
-      this.dispatchEvent(clientEvent.BUY_MESSAGE, `you need ${formatMoney(menuItem.cost)} to buy that!`);
+      this.dispatchEvent(clientEvent.BUY_MESSAGE, `you need ${formatMoney(menuItem.cost)} to buy that!`, null);
       return;
     }
 
     // take the money
     this.updateMoney(-menuItem.cost);
-    this.dispatchEvent(clientEvent.BUY_MESSAGE, `bought ${menuItem.label}!`);
+    this.dispatchEvent(clientEvent.BUY_MESSAGE, `bought ${menuItem.label}!`, item);
 
     // Picked up right here and before the backpack: left lying, a player next to this one could take it, and with the
     // ammo already full from the backpack nobody would.

@@ -1,4 +1,4 @@
-import type { BitmapFont, ClientEngineAPI, MenuItem, MenuViewport } from '../../../../shared/GameInterfaces.ts';
+import type { Action, BitmapFont, ClientEngineAPI, MenuItem, MenuViewport } from '../../../../shared/GameInterfaces.ts';
 
 import Vector from '../../../../shared/Vector.ts';
 
@@ -43,6 +43,22 @@ const BOTTOM_RIGHT_BUTTON_MARGIN = 8;
 const HOVER_BORDER_COLOR = new Vector(0.733, 0.733, 0.733); // new Vector(171 / 255, 231 / 255, 255 / 255);
 const HOVER_BORDER_THICKNESS = 1;
 
+// A character of the console font, in virtual menu-space units at scale 1.
+const CHARACTER_SIZE = 8;
+
+// The console font has every printable character twice: 128 further on in its second color.
+const HIGHLIGHTED_CHARACTER_OFFSET = 128;
+
+/** How {@link MenuCommon.drawText} draws a text. */
+export interface TextStyle {
+  /** 1 (the default) is the size of `Menu.Print`. */
+  readonly scale?: number;
+  /** Tints the characters, white (the default) leaves them as they are. */
+  readonly color?: Vector;
+  /** Uses the font's second color, the one `Menu.Print` uses. */
+  readonly highlighted?: boolean;
+}
+
 /**
  * The shape `MenuPage.layout` expects (draw/hit-test against a page's `items`) -- declared
  * locally rather than imported from the engine's `MenuPage.ts`, since game code only depends on
@@ -59,7 +75,7 @@ export interface RowLayout {
  */
 export default class MenuCommon {
   // Set once by Menu.ts's Init() after `gfx/header-font.png` finishes loading; read by
-  // buildTrailingActionLayout to measure a trailing button's label width for right-alignment.
+  // buildTrailingActionLayout to measure a trailing button's label width for right-alignment, and by drawTitle.
   static #font: BitmapFont | null = null;
 
   // Shared by every hellwave-owned page (main/newgame/newgame_settings/profile/buy) so they all
@@ -145,6 +161,51 @@ export default class MenuCommon {
    */
   static centerX(containerX: number, containerWidth: number, contentWidth: number): number {
     return containerX + Math.max(0, (containerWidth - contentWidth) / 2);
+  }
+
+  /**
+   * Measures a text the way the engine draws it on the current page: from one character to the next it goes on by whole
+   * screen pixels, which is less than the 8 units of a character when the viewport's scale is not a whole number.
+   * @returns The width of the text in the console font, in virtual menu-space units.
+   */
+  static measureText(engineAPI: ClientEngineAPI, text: string, scale = 1): number {
+    const { viewportScale } = engineAPI.Menu;
+
+    return text.length * Math.floor(CHARACTER_SIZE * scale * viewportScale) / viewportScale;
+  }
+
+  /**
+   * Draws a text in the console font, which `Menu.Print` can only do in one size and without a tint.
+   */
+  static drawText(engineAPI: ClientEngineAPI, x: number, y: number, text: string, { scale = 1, color, highlighted = false }: TextStyle = {}): void {
+    const position = MenuCommon.toScreenPosition(engineAPI, x, y);
+    const characters = highlighted
+      ? String.fromCharCode(...Array.from(text, (character: string): number => character.charCodeAt(0) + HIGHLIGHTED_CHARACTER_OFFSET))
+      : text;
+
+    engineAPI.DrawString(position.x, position.y, characters, scale * engineAPI.Menu.viewportScale, color);
+  }
+
+  /**
+   * Draws a text in the middle of a container, see {@link MenuCommon.drawText}.
+   */
+  static drawCenteredText(engineAPI: ClientEngineAPI, containerX: number, containerWidth: number, y: number, text: string, style: TextStyle = {}): void {
+    MenuCommon.drawText(engineAPI, MenuCommon.centerX(containerX, containerWidth, MenuCommon.measureText(engineAPI, text, style.scale)), y, text, style);
+  }
+
+  /**
+   * Draws a title in the header font, or in the console font while that has not loaded.
+   * @param title An action that is on no page: the engine hands the header font to games only through one. Its label
+   * needs to be in capital letters, the font has no others.
+   */
+  static drawTitle(engineAPI: ClientEngineAPI, x: number, y: number, title: Action): void {
+    if (MenuCommon.#font === null) {
+      MenuCommon.drawText(engineAPI, x, y, title.label, { scale: HEADER_FONT_GLYPH_HEIGHT / CHARACTER_SIZE });
+      return;
+    }
+
+    title.font = MenuCommon.#font;
+    title.draw(x, y, false);
   }
 
   /**
