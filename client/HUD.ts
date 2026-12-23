@@ -97,8 +97,8 @@ export default class HellwaveHUD extends Q1HUD {
           console.assert(typeof value === 'number' && value >= -1 && value <= 1);
           const buyzone = value as -1 | 0 | 1;
 
-          if (buyzone !== 1 && this.#buyMenu.isOpen()) {
-            this.engine.Menu.Pop();
+          if (buyzone !== 1) {
+            this.#buyMenu.leaveBuyzone();
           }
           break;
         }
@@ -106,6 +106,17 @@ export default class HellwaveHUD extends Q1HUD {
         case 'money':
           console.assert(typeof value === 'number');
           this.inventory.money = [value as number, this.inventory.money[0], this.engine.Time.game];
+          this.#buyMenu.refreshIfOpen();
+          break;
+
+        // the rest of what `BuyMenuAvailabilityContext` looks at
+        case 'items':
+        case 'health':
+        case 'armorvalue':
+        case 'ammo_shells':
+        case 'ammo_nails':
+        case 'ammo_rockets':
+        case 'ammo_cells':
           this.#buyMenu.refreshIfOpen();
           break;
 
@@ -147,7 +158,7 @@ export default class HellwaveHUD extends Q1HUD {
     });
 
     clientEvents(this.engine).subscribe(clientEventName(clientEvent.BUY_MESSAGE), (message: string): void => {
-      this.#buyMenu.showFeedback(message);
+      this.#buyMenu.handleAnswer(message);
     });
   }
 
@@ -234,13 +245,12 @@ export default class HellwaveHUD extends Q1HUD {
   }
 
   /**
-   * Snapshot of the clientdata fields a `BuyMenuItem.available()` predicate may inspect (e.g.
-   * armor/ammo caps) -- lets `HellwaveBuyMenu` gray out already-maxed items without a server
-   * round-trip. `game.clientdata` itself is protected.
-   * @returns Current armor value and shell ammo count.
+   * What `BuyMenuItem.available()` looks at, from the last-synced clientdata -- lets `HellwaveBuyMenu` gray out
+   * already-maxed items without a server round-trip. `game.clientdata` itself is protected.
+   * @returns The player's items, health, armor and ammo.
    */
   getBuyAvailabilityContext(): BuyMenuAvailabilityContext {
-    return { armorvalue: this.game.clientdata.armorvalue, ammo_shells: this.game.clientdata.ammo_shells };
+    return this.game.clientdata;
   }
 
   /**
