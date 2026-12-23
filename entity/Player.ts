@@ -4,7 +4,7 @@ import type { ServerEngineAPI } from '../../../shared/GameInterfaces.ts';
 import Vector from '../../../shared/Vector.ts';
 
 import { serializableObject, serializable } from '../../id1/helper/MiscHelpers.ts';
-import { HealthItemEntity, HeavyArmorEntity, WeaponGrenadeLauncher, WeaponNailgun, WeaponRocketLauncher, WeaponSuperNailgun, WeaponSuperShotgun, WeaponThunderbolt } from '../../id1/entity/Items.ts';
+import { type BaseItemEntity, HealthItemEntity, HeavyArmorEntity, WeaponGrenadeLauncher, WeaponNailgun, WeaponRocketLauncher, WeaponSuperNailgun, WeaponSuperShotgun, WeaponThunderbolt } from '../../id1/entity/Items.ts';
 import { PlayerEntity } from '../../id1/entity/Player.ts';
 import { Backpack, type BackpackPickup, type WeaponConfigKey } from '../../id1/entity/Weapons.ts';
 import type BaseEntity from '../../id1/entity/BaseEntity.ts';
@@ -15,15 +15,7 @@ import { phases } from '../Phases.ts';
 import { AXE_HOLSTER_TAG, AXE_TAG, GUN_TAG, HeldWeaponEntity } from './HeldWeapons.ts';
 import { HellwaveBackpackEntity } from './Items.ts';
 
-type BuyMenuItemId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-
-interface OwnedBackpackPickup extends BackpackPickup {
-  readonly owner?: HellwaveBackpackOwner | null;
-}
-
-interface HellwaveBackpackOwner {
-  equals(playerEntity: HellwavePlayer): boolean;
-}
+export type BuyMenuItemId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 interface BuyMenuBackpack {
   readonly items?: number;
@@ -37,67 +29,146 @@ interface BuyMenuEntityClass {
   readonly classname: string;
 }
 
+type AmmoSlot = 'ammo_shells' | 'ammo_nails' | 'ammo_rockets' | 'ammo_cells';
+
 /**
- * The subset of player state a `BuyMenuItem.available()` predicate may inspect. Deliberately
- * narrower than `HellwavePlayer` so the client-side buy menu (`HellwaveBuyMenu`) can evaluate the
- * same predicates from synced `clientdata` alone, without a server round-trip -- see
- * `HellwaveHUD.getBuyAvailabilityContext()`.
+ * The part of the player's state that decides whether an item can be bought. The server passes the player itself, the
+ * client's buy menu passes its `clientdata`, so both come to the same answer without a round trip.
  */
-export interface BuyMenuAvailabilityContext {
+export interface BuyMenuAvailabilityContext extends Readonly<Record<AmmoSlot, number>> {
+  /** The item flags, for the weapons owned. */
+  readonly items: number;
+  readonly health: number;
   readonly armorvalue: number;
-  readonly ammo_shells: number;
 }
 
-interface BuyMenuItem {
+/** One item of the buy menu: what it costs, how the menu shows it, and what the server hands out for it. */
+export interface BuyMenuItem {
   readonly cost: number;
   readonly label: string;
-  readonly available?: (context: BuyMenuAvailabilityContext) => boolean;
+
+  /** What a purchase brings in total, the picked up entity and the backpack together, to a player with room for it. */
+  readonly grants: string;
+
+  /** The model that stands for the item in the menu. Every client has it precached. */
+  readonly model: string;
+
+  /** The skin of that model, 0 when missing. */
+  readonly skin?: number;
+
+  /** An entity the player picks up on the spot. */
   readonly entityClass?: BuyMenuEntityClass;
-  readonly backpack?: BuyMenuBackpack;
   readonly spawnflags?: number;
+
+  /** What the player gets on top of the entity. */
+  readonly backpack?: BuyMenuBackpack;
+
+  /**
+   * Whether a purchase would bring the player anything, whatever it costs. This has to be false whenever the entity and
+   * the backpack have nothing to add: nobody pays for nothing.
+   * @returns False when the player cannot carry more of the item.
+   */
+  available(this: void, context: BuyMenuAvailabilityContext): boolean;
 }
 
-export const buyMenuItems: Record<BuyMenuItemId, BuyMenuItem> = {
-  // heavy armor
+/**
+ * The rule for every weapon: it can be bought while the player does not own it or has room for its ammo.
+ * @param weapon The item flag of the weapon.
+ * @param ammoSlot The ammo that comes with it.
+ * @returns The item's `available()`.
+ */
+function weaponAvailability(weapon: items, ammoSlot: AmmoSlot): BuyMenuItem['available'] {
+  return (context: BuyMenuAvailabilityContext): boolean => (context.items & weapon) === 0
+    || context[ammoSlot] < HellwavePlayer._backpackLimits[ammoSlot];
+}
+
+export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
   1: {
     cost: 100,
     label: 'Heavy Armor',
+    grants: '200 armor',
+    model: 'progs/armor.mdl',
+    skin: 2,
     entityClass: HeavyArmorEntity,
-    available(context: BuyMenuAvailabilityContext): boolean {
-      return context.armorvalue < 200;
-    },
+    available: (context: BuyMenuAvailabilityContext): boolean => context.armorvalue < 200,
   },
 
-  // shotgun or 20 shells
   2: {
     cost: 200,
-    label: 'Shotgun / 20 shells',
+    label: 'Shotgun',
+    grants: '20 shells',
+    model: 'progs/g_shot1.mdl',
     backpack: { items: items.IT_SHOTGUN | items.IT_SHELLS, ammo_shells: 20 },
-    available(context: BuyMenuAvailabilityContext): boolean {
-      return context.ammo_shells < HellwavePlayer._backpackLimits.ammo_shells;
-    },
+    available: weaponAvailability(items.IT_SHOTGUN, 'ammo_shells'),
   },
 
-  // super shotgun or 50 shells
   3: {
     cost: 1000,
     label: 'Super Shotgun',
+    grants: '55 shells',
+    model: 'progs/g_shot.mdl',
     entityClass: WeaponSuperShotgun,
     backpack: { items: items.IT_SHOTGUN | items.IT_SHELLS, ammo_shells: 50 },
-    available(context: BuyMenuAvailabilityContext): boolean {
-      return context.ammo_shells < HellwavePlayer._backpackLimits.ammo_shells;
-    },
+    available: weaponAvailability(items.IT_SUPER_SHOTGUN, 'ammo_shells'),
   },
 
-  4: { cost: 1000, label: 'Nailgun', entityClass: WeaponNailgun, backpack: { items: items.IT_NAILS, ammo_nails: 100 } },
-  5: { cost: 3000, label: 'Super Nailgun', entityClass: WeaponSuperNailgun, backpack: { items: items.IT_NAILS, ammo_nails: 200 } },
+  4: {
+    cost: 1000,
+    label: 'Nailgun',
+    grants: '130 nails',
+    model: 'progs/g_nail.mdl',
+    entityClass: WeaponNailgun,
+    backpack: { items: items.IT_NAILS, ammo_nails: 100 },
+    available: weaponAvailability(items.IT_NAILGUN, 'ammo_nails'),
+  },
 
-  6: { cost: 5000, label: 'Grenade Launcher', entityClass: WeaponGrenadeLauncher },
-  7: { cost: 5000, label: 'Rocket Launcher', entityClass: WeaponRocketLauncher },
+  5: {
+    cost: 3000,
+    label: 'Super Nailgun',
+    grants: '230 nails',
+    model: 'progs/g_nail2.mdl',
+    entityClass: WeaponSuperNailgun,
+    backpack: { items: items.IT_NAILS, ammo_nails: 200 },
+    available: weaponAvailability(items.IT_SUPER_NAILGUN, 'ammo_nails'),
+  },
 
-  8: { cost: 8000, label: 'Thunderbolt', entityClass: WeaponThunderbolt, backpack: { items: items.IT_CELLS, ammo_cells: 300 } },
+  6: {
+    cost: 5000,
+    label: 'Grenade Launcher',
+    grants: '5 rockets',
+    model: 'progs/g_rock.mdl',
+    entityClass: WeaponGrenadeLauncher,
+    available: weaponAvailability(items.IT_GRENADE_LAUNCHER, 'ammo_rockets'),
+  },
 
-  9: { cost: 1000, label: 'Megahealth', entityClass: HealthItemEntity, spawnflags: HealthItemEntity.H_MEGA },
+  7: {
+    cost: 5000,
+    label: 'Rocket Launcher',
+    grants: '5 rockets',
+    model: 'progs/g_rock2.mdl',
+    entityClass: WeaponRocketLauncher,
+    available: weaponAvailability(items.IT_ROCKET_LAUNCHER, 'ammo_rockets'),
+  },
+
+  8: {
+    cost: 8000,
+    label: 'Thunderbolt',
+    grants: '315 cells',
+    model: 'progs/g_light.mdl',
+    entityClass: WeaponThunderbolt,
+    backpack: { items: items.IT_CELLS, ammo_cells: 300 },
+    available: weaponAvailability(items.IT_LIGHTNING, 'ammo_cells'),
+  },
+
+  9: {
+    cost: 1000,
+    label: 'Megahealth',
+    grants: '100 health',
+    model: 'maps/b_bh100.bsp',
+    entityClass: HealthItemEntity,
+    spawnflags: HealthItemEntity.H_MEGA,
+    available: (context: BuyMenuAvailabilityContext): boolean => context.health < 250,
+  },
 };
 
 @serializableObject
@@ -323,12 +394,6 @@ export default class HellwavePlayer extends PlayerEntity {
 
   override applyBackpack(backpack: BackpackPickup): boolean {
     let backpackUsed = super.applyBackpack(backpack);
-    const ownedBackpack = backpack as OwnedBackpackPickup;
-
-    if (ownedBackpack.owner && !ownedBackpack.owner.equals(this)) {
-      // backpack already owned by this player (bought from the buyzone)
-      return false;
-    }
 
     if (backpack instanceof HellwaveBackpackEntity && backpack.money > 0) {
       this.updateMoney(backpack.money);
@@ -396,13 +461,6 @@ export default class HellwavePlayer extends PlayerEntity {
         break;
     }
 
-    const buyItemId = fromBuyImpulse(this.impulse);
-
-    if (buyItemId !== null) {
-      this._buyMenuPurchase(buyItemId as BuyMenuItemId);
-      this.impulse = 0;
-    }
-
     super._handleImpulseCommands();
   }
 
@@ -411,9 +469,28 @@ export default class HellwavePlayer extends PlayerEntity {
       return; // no weapon handling while spectating
     }
 
+    // Ahead of everything a shot holds up: other impulses wait for `attack_finished`, which a nailgun keeps pushing
+    // ahead for as long as it fires, and the next purchase would overwrite the one waiting.
+    this._handlePurchaseImpulse();
+
     super._weaponFrame();
   }
 
+  protected _handlePurchaseImpulse(): void {
+    const buyItemId = fromBuyImpulse(this.impulse);
+
+    if (buyItemId === null) {
+      return;
+    }
+
+    this.impulse = 0;
+    this._buyMenuPurchase(buyItemId as BuyMenuItemId);
+  }
+
+  /**
+   * Sells an item to the player, or says why not. Every call answers with exactly one `BUY_MESSAGE`: the client's
+   * `PurchaseQueue` sends the next purchase when it arrives.
+   */
   protected _buyMenuPurchase(item: BuyMenuItemId): void {
     if (this.buyzone !== 1) {
       this.dispatchEvent(clientEvent.BUY_MESSAGE, 'you are not in a buyzone!');
@@ -427,8 +504,8 @@ export default class HellwavePlayer extends PlayerEntity {
       return;
     }
 
-    if (menuItem.available && !menuItem.available(this)) {
-      this.dispatchEvent(clientEvent.BUY_MESSAGE, `you already have ${menuItem.label}`);
+    if (!menuItem.available(this)) {
+      this.dispatchEvent(clientEvent.BUY_MESSAGE, `you can't carry more ${menuItem.label}`);
       return;
     }
 
@@ -441,14 +518,17 @@ export default class HellwavePlayer extends PlayerEntity {
     this.updateMoney(-menuItem.cost);
     this.dispatchEvent(clientEvent.BUY_MESSAGE, `bought ${menuItem.label}!`);
 
-    // spawn entity to pick up
+    // Picked up right here and before the backpack: left lying, a player next to this one could take it, and with the
+    // ammo already full from the backpack nobody would.
     if (menuItem.entityClass) {
-      this.engine.SpawnEntity(menuItem.entityClass.classname, {
+      const edict = this.engine.SpawnEntity<BaseItemEntity>(menuItem.entityClass.classname, {
         origin: this.origin.copy().add(this.view_ofs),
         angles: this.angles.copy(),
-        owner: this, // make it only consumable by this player
         spawnflags: menuItem.spawnflags ?? 0,
       });
+
+      console.assert(edict !== null, 'the bought item must spawn');
+      edict?.entity.touch(this as BaseEntity);
     }
 
     // apply backpack

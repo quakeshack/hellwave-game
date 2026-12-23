@@ -1,10 +1,11 @@
 import type { ClientEngineAPI, MenuItem, MenuPage } from '../../../../shared/GameInterfaces.ts';
 
 import { K } from '../../../../shared/Keys.ts';
-import { formatMoney, toBuyImpulse } from '../../Defs.ts';
-import { buyMenuItems } from '../../entity/Player.ts';
+import { formatMoney } from '../../Defs.ts';
+import { buyMenuItems, type BuyMenuItemId } from '../../entity/Player.ts';
 
 import MenuCommon from './MenuCommon.ts';
+import PurchaseQueue from './PurchaseQueue.ts';
 import type HellwaveHUD from '../HUD.ts';
 
 // How long purchase feedback (e.g. "bought Heavy Armor!") stays visible before fading, ticked
@@ -17,6 +18,16 @@ const BUY_MENU_START_Y = 70;
 const BUY_MENU_SPACING = 8;
 const BUY_MENU_CURSOR_X = 40;
 const BUY_MENU_LABEL_X = 70;
+
+/**
+ * Whether a key that reached the menu is the one a binding names. A letter arrives in upper case while Shift is held.
+ * @param key The key.
+ * @param boundKey What `Key.GetKeyForBinding` returned: the character itself, or the name of the key in `K`.
+ * @returns True when it is that key.
+ */
+function isBoundKey(key: K, boundKey: string | null): boolean {
+  return boundKey !== null && (K[key] ?? String.fromCharCode(key)).toLowerCase() === boundKey.toLowerCase();
+}
 
 /**
  * The hellwave buy menu ('hellwave_buy'), a real `MenuPage` on the stack rather than a manually
@@ -35,8 +46,9 @@ export default class HellwaveBuyMenu {
 
   readonly #hud: HellwaveHUD;
   readonly #engine: ClientEngineAPI;
+  readonly #purchases: PurchaseQueue;
 
-  #actions: Map<number, MenuItem> = new Map();
+  #actions: Map<BuyMenuItemId, MenuItem> = new Map();
   #moneyLabel: MenuItem | null = null;
   #feedbackLabel: MenuItem | null = null;
   #feedbackExpiry = -Infinity;
@@ -44,6 +56,7 @@ export default class HellwaveBuyMenu {
   constructor(hud: HellwaveHUD, engine: ClientEngineAPI) {
     this.#hud = hud;
     this.#engine = engine;
+    this.#purchases = new PurchaseQueue(engine);
   }
 
   /**
@@ -51,7 +64,7 @@ export default class HellwaveBuyMenu {
    * overlay -- so it gets mouse click/hover, cursor handling, and Escape/Back navigation for
    * free from the same pipeline the main menu already uses. Opened by the `hw_buymenu` client
    * command (see `Init`) whenever the server confirms we're in a buyzone; closed either by the
-   * player (Escape/Back, purely local) or reactively if the server later says we've left the
+   * player (Escape/Back or the key that opened it, purely local) or reactively if the server later says we've left the
    * zone. The server has no notion of "menu open" at all -- purchases carry their own dedicated
    * impulse range (`toBuyImpulse`/`fromBuyImpulse` in Defs.ts) and are validated independently
    * each time one lands, so this page can freely open/close without any server round-trip.
@@ -68,12 +81,13 @@ export default class HellwaveBuyMenu {
       this.#moneyLabel,
     ];
 
-    for (const impulse of Object.keys(buyMenuItems)) {
+    for (const key of Object.keys(buyMenuItems)) {
+      const itemId = Number(key) as BuyMenuItemId;
       const action = new Action({
         label: '',
-        action: (): void => { this.#engine.AppendConsoleText(`impulse ${toBuyImpulse(Number(impulse))}\n`); },
+        action: (): void => { this.#purchases.add(itemId); },
       });
-      this.#actions.set(Number(impulse), action);
+      this.#actions.set(itemId, action);
       items.push(action);
     }
 
@@ -123,15 +137,20 @@ export default class HellwaveBuyMenu {
       },
       customHandleInput: (key: K, _page: MenuPage, defaultHandleInput: (key: K) => boolean): boolean => {
         if (key >= (49 as K) && key <= (57 as K)) { // '1'-'9'
-          const impulseId = key - 48; // key - '0'
-          const action = this.#actions.get(impulseId);
+          const itemId = (key - 48) as BuyMenuItemId; // key - '0'
 
           // Rows are always shown now, even when unaffordable/unbuyable (dimmed via `enabled`)
           // -- the numeric shortcut has to respect that the same way a click already does.
-          if (action?.enabled) {
-            this.#engine.AppendConsoleText(`impulse ${toBuyImpulse(impulseId)}\n`);
+          // Whether the money still lasts after the purchases ahead of it is up to the server.
+          if (this.#actions.get(itemId)!.enabled) {
+            this.#purchases.add(itemId);
           }
 
+          return true;
+        }
+
+        if (isBoundKey(key, this.#engine.Key.GetKeyForBinding('hw_buymenu'))) {
+          this.#engine.Menu.Pop();
           return true;
         }
 
@@ -146,9 +165,11 @@ export default class HellwaveBuyMenu {
 
   /**
    * Clear this instance's claim on the "currently active" slot the `hw_buymenu` command reads --
-   * called from `HellwaveHUD.shutdown()`.
+   * called from `HellwaveHUD.shutdown()`. Purchases that have not been sent yet belong to the map that ends.
    */
   dispose(): void {
+    this.#purchases.clear();
+
     if (HellwaveBuyMenu.#active === this) {
       HellwaveBuyMenu.#active = null;
     }
@@ -159,9 +180,21 @@ export default class HellwaveBuyMenu {
   }
 
   /**
+   * The player has left the buy zone, or the shop has closed: closes the menu, and what is still waiting to be bought is
+   * forgotten. Closing the menu alone keeps it, so that the key right after the last purchase loses nothing.
+   */
+  leaveBuyzone(): void {
+    this.#purchases.clear();
+
+    if (this.isOpen()) {
+      this.#engine.Menu.Pop();
+    }
+  }
+
+  /**
    * Refresh the buy menu's rows and balance label -- only meaningful (and only does work) while
-   * the menu is actually open, called both on the periodic clientdata sync and on the immediate
-   * `MONEY_UPDATE` event a purchase fires, whichever lands first.
+   * the menu is actually open, called whenever something changes that decides what can be bought: the clientdata, and
+   * the immediate `MONEY_UPDATE` event a purchase fires, whichever lands first.
    */
   refreshIfOpen(): void {
     if (!this.isOpen()) {
@@ -173,10 +206,12 @@ export default class HellwaveBuyMenu {
   }
 
   /**
-   * Show purchase feedback (e.g. "bought Heavy Armor!") for a few seconds -- ticked down in
-   * `tick()`, which runs every HUD frame regardless of whether the buy page itself is visible.
+   * The server has answered a purchase: sends the next one and shows the message (e.g. "bought Heavy Armor!") for a few
+   * seconds -- ticked down in `tick()`, which runs every HUD frame regardless of whether the buy page itself is visible.
    */
-  showFeedback(message: string): void {
+  handleAnswer(message: string): void {
+    this.#purchases.handleAnswer();
+
     const feedbackLabel = this.#feedbackLabel;
 
     if (feedbackLabel === null) {
@@ -189,10 +224,12 @@ export default class HellwaveBuyMenu {
   }
 
   /**
-   * Tick down purchase feedback visibility. Called every HUD frame, not just while the buy page
-   * is open.
+   * Tick down purchase feedback visibility and keep the purchases going. Called every HUD frame, not just while the buy
+   * page is open.
    */
   tick(gametime: number): void {
+    this.#purchases.tick(gametime);
+
     const feedbackLabel = this.#feedbackLabel;
 
     if (feedbackLabel !== null && feedbackLabel.visible && gametime >= this.#feedbackExpiry) {
@@ -209,12 +246,11 @@ export default class HellwaveBuyMenu {
     const currentMoney = this.#hud.inventory.money[0] ?? 0;
     const availabilityContext = this.#hud.getBuyAvailabilityContext();
 
-    for (const [impulse, item] of Object.entries(buyMenuItems)) {
-      const action = this.#actions.get(Number(impulse))!;
-      const buyable = item.available?.(availabilityContext) ?? true;
+    for (const [itemId, action] of this.#actions) {
+      const item = buyMenuItems[itemId];
 
-      action.enabled = buyable && item.cost <= currentMoney;
-      action.label = `[${impulse}] ${formatMoney(item.cost).padStart(5)} - ${item.label}`;
+      action.enabled = item.available(availabilityContext) && item.cost <= currentMoney;
+      action.label = `[${itemId}] ${formatMoney(item.cost).padStart(5)} - ${item.label} (${item.grants})`;
     }
   }
 
@@ -226,7 +262,17 @@ export default class HellwaveBuyMenu {
     engineAPI.RegisterCommand('hw_buymenu', (): void => {
       const active = HellwaveBuyMenu.#active;
 
-      if (active !== null && active.#hud.isInBuyzone() && !engineAPI.Menu.IsOpen('hellwave_buy')) {
+      if (active === null) {
+        return;
+      }
+
+      // Keys that are no text, F1 for example, run their command in a menu too instead of reaching the page.
+      if (active.isOpen()) {
+        engineAPI.Menu.Pop();
+        return;
+      }
+
+      if (active.#hud.isInBuyzone()) {
         engineAPI.Menu.Open('hellwave_buy');
       }
     });

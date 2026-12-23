@@ -25,7 +25,7 @@ const HellwaveHUD = hudModule.default;
 function expectedBuyRowLabel(impulse: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9): string {
   const item = buyMenuItems[impulse];
 
-  return `[${impulse}] ${formatMoney(item.cost).padStart(5)} - ${item.label}`;
+  return `[${impulse}] ${formatMoney(item.cost).padStart(5)} - ${item.label} (${item.grants})`;
 }
 
 /**
@@ -49,7 +49,10 @@ function createBuyMenuHud(clientdataOverrides: Partial<HellwaveClientdata> = {},
     },
   };
 
-  const engine = createMockClientEngine({ ...engineOverrides, Menu: menuAPI });
+  const bindings: Record<string, string> = { hw_buymenu: 'b' };
+  const engine = Object.assign(createMockClientEngine({ ...engineOverrides, Menu: menuAPI }), {
+    Key: { GetKeyForBinding: (binding: string): string | null => bindings[binding] ?? null },
+  });
   const game = createHellwaveGame(engine, {
     clientdata: createClientdata(clientdataOverrides),
   });
@@ -64,6 +67,7 @@ function createBuyMenuHud(clientdataOverrides: Partial<HellwaveClientdata> = {},
     engine,
     game,
     hud,
+    bindings,
     getBuyMenuPage: (): MenuPage => {
       assert.ok(buyMenuPage, 'the buy menu page is registered');
       return buyMenuPage;
@@ -115,34 +119,34 @@ void describe('hw_buymenu command registration', () => {
   });
 });
 
+/**
+ * Simulate pressing `b` -- triggers the `hw_buymenu` client command the HUD registers,
+ * exactly like the real keybind does, with no server round-trip involved.
+ * @param engine Mock client engine returned by `createBuyMenuHud`.
+ */
+function pressBuyMenuKey(engine: MockClientEngine): void {
+  void engine.commands.get('hw_buymenu')?.();
+}
+
+/**
+ * Simulate a synced clientdata field changing: mutates `game.clientdata[field]` before
+ * publishing the change event, matching what `ClientMessages.parseClientData` actually does
+ * in production (update-then-publish) -- code reading `game.clientdata` directly, like the
+ * `hw_buymenu` command, depends on the field already being current by the time it runs.
+ * @param game Game returned by `createBuyMenuHud`.
+ * @param engine Mock client engine returned by `createBuyMenuHud`.
+ * @param field Clientdata field name.
+ * @param value New value.
+ */
+function publishClientdataChange(game: HellwaveGameStub, engine: MockClientEngine, field: 'buyzone' | 'money' | 'health', value: number): void {
+  // The two fields have different literal types (buyzone is -1, 0 or 1); the event carries plain numbers.
+  const clientdata = game.clientdata as unknown as Record<string, number>;
+  const previousValue = clientdata[field];
+  clientdata[field] = value;
+  engine.eventBus.publish('client.clientdata.field-changed', field, value, previousValue);
+}
+
 void describe('buy menu as a real menu page', () => {
-  /**
-   * Simulate pressing `b` -- triggers the `hw_buymenu` client command the HUD registers,
-   * exactly like the real keybind does, with no server round-trip involved.
-   * @param engine Mock client engine returned by `createBuyMenuHud`.
-   */
-  function pressBuyMenuKey(engine: MockClientEngine): void {
-    void engine.commands.get('hw_buymenu')?.();
-  }
-
-  /**
-   * Simulate a synced clientdata field changing: mutates `game.clientdata[field]` before
-   * publishing the change event, matching what `ClientMessages.parseClientData` actually does
-   * in production (update-then-publish) -- code reading `game.clientdata` directly, like the
-   * `hw_buymenu` command, depends on the field already being current by the time it runs.
-   * @param game Game returned by `createBuyMenuHud`.
-   * @param engine Mock client engine returned by `createBuyMenuHud`.
-   * @param field Clientdata field name.
-   * @param value New value.
-   */
-  function publishClientdataChange(game: HellwaveGameStub, engine: MockClientEngine, field: 'buyzone' | 'money', value: number): void {
-    // The two fields have different literal types (buyzone is -1, 0 or 1); the event carries plain numbers.
-    const clientdata = game.clientdata as unknown as Record<string, number>;
-    const previousValue = clientdata[field];
-    clientdata[field] = value;
-    engine.eventBus.publish('client.clientdata.field-changed', field, value, previousValue);
-  }
-
   void test('opens instantly (no server round-trip) once the server confirms the player is in a buyzone', () => {
     const { engine, game } = createBuyMenuHud({ buyzone: 0, money: 0 });
 
@@ -326,6 +330,176 @@ void describe('buy menu as a real menu page', () => {
     getBuyMenuPage().handleInput(K.ESCAPE);
 
     assert.deepEqual(engine.appendedConsoleText, []);
+    assert.equal(engine.Menu.IsOpen('hellwave_buy'), false);
+  });
+});
+
+void describe('purchases in a row', () => {
+  const RICH = 100000;
+
+  /**
+   * Opens the menu for a player who can afford everything.
+   * @returns The rig, with what a test does over and over.
+   */
+  function createShopping() {
+    const rig = createBuyMenuHud({ buyzone: 1 });
+    const { engine, game, hud, getBuyMenuPage } = rig;
+
+    publishClientdataChange(game, engine, 'money', RICH);
+    pressBuyMenuKey(engine);
+
+    return {
+      ...rig,
+      type(this: void, keys: string): void {
+        for (const key of keys) {
+          getBuyMenuPage().handleInput(key.charCodeAt(0) as K);
+        }
+      },
+      answer(this: void, message = 'bought it!'): void {
+        engine.eventBus.publish(clientEventName(clientEvent.BUY_MESSAGE), message);
+      },
+      /** Lets the server's time go on and draws a frame. */
+      wait(this: void, seconds: number): void {
+        engine.Time.game += seconds;
+        hud.draw();
+      },
+      assertSent(this: void, ...itemIds: number[]): void {
+        assert.deepEqual(engine.appendedConsoleText, itemIds.map((itemId) => `impulse ${toBuyImpulse(itemId)}\n`));
+      },
+    };
+  }
+
+  void test('keys typed within one frame are sent in order, each after the answer to the one before', () => {
+    const { type, answer, assertSent } = createShopping();
+
+    type('12259');
+    assertSent(1);
+
+    answer();
+    assertSent(1, 2);
+    answer('you need Q200 to buy that!'); // a refusal is an answer too
+    assertSent(1, 2, 2);
+    answer();
+    assertSent(1, 2, 2, 5);
+    answer();
+    assertSent(1, 2, 2, 5, 9);
+    answer();
+    assertSent(1, 2, 2, 5, 9);
+
+    type('3'); // nothing on its way any more, so this one does not wait
+    assertSent(1, 2, 2, 5, 9, 3);
+  });
+
+  void test('clicks and Enter queue up like the keys', () => {
+    const { type, answer, assertSent, getBuyMenuPage } = createShopping();
+
+    type('1');
+    pressItem(getBuyMenuPage(), 3);
+    assertSent(1);
+
+    answer();
+    assertSent(1, 2);
+  });
+
+  void test('closing the menu with the key that opened it keeps what is still waiting', () => {
+    const { engine, type, answer, assertSent } = createShopping();
+
+    type('12b');
+    assert.equal(engine.Menu.IsOpen('hellwave_buy'), false);
+
+    answer();
+    assertSent(1, 2);
+  });
+
+  void test('a missing answer holds the others up for a second, not for good', () => {
+    const { type, answer, wait, assertSent } = createShopping();
+
+    type('12b');
+    wait(0.9);
+    assertSent(1);
+    wait(0.2);
+    assertSent(1, 2);
+    wait(0.9); // the second one has a second of its own
+    assertSent(1, 2);
+    answer();
+    wait(5);
+    assertSent(1, 2);
+  });
+
+  void test('leaving the buy zone forgets what is waiting, also with the menu closed already', () => {
+    for (const keys of ['125', '125b']) {
+      const { engine, game, type, answer, wait, assertSent } = createShopping();
+
+      type(keys);
+      publishClientdataChange(game, engine, 'buyzone', 0);
+      answer();
+      wait(5);
+
+      assertSent(1);
+    }
+  });
+
+  void test('the end of the map forgets what is waiting', () => {
+    const { hud, type, answer, assertSent } = createShopping();
+
+    type('125');
+    hud.shutdown();
+    answer();
+
+    assertSent(1);
+  });
+
+  void test('a key counts by what the player has now, not by what it was when the menu opened', () => {
+    const { engine, game, type, answer, assertSent } = createShopping();
+
+    publishClientdataChange(game, engine, 'health', 250);
+    type('9');
+    assertSent();
+
+    publishClientdataChange(game, engine, 'health', 249);
+    type('9');
+    assertSent(9);
+    answer();
+  });
+});
+
+void describe('the key that closes the buy menu', () => {
+  void test('is the one hw_buymenu is bound to, with or without Shift, a mouse button too', () => {
+    const cases: Array<[string, K]> = [
+      ['b', 'b'.charCodeAt(0) as K],
+      ['b', 'B'.charCodeAt(0) as K],
+      ['g', 'g'.charCodeAt(0) as K],
+      ['MOUSE3', K.MOUSE3],
+      ['SPACE', K.SPACE],
+    ];
+
+    for (const [boundKey, pressedKey] of cases) {
+      const { engine, bindings, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1 });
+      bindings.hw_buymenu = boundKey;
+      pressBuyMenuKey(engine);
+
+      assert.equal(getBuyMenuPage().handleInput(pressedKey), true, boundKey);
+      assert.equal(engine.Menu.IsOpen('hellwave_buy'), false, boundKey);
+    }
+  });
+
+  void test('leaves other keys alone, and all of them when nothing is bound', () => {
+    const { engine, bindings, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1 });
+    pressBuyMenuKey(engine);
+
+    getBuyMenuPage().handleInput('g'.charCodeAt(0) as K);
+    delete bindings.hw_buymenu;
+    getBuyMenuPage().handleInput('b'.charCodeAt(0) as K);
+
+    assert.equal(engine.Menu.IsOpen('hellwave_buy'), true);
+  });
+
+  void test('works for a key the menu never sees, which runs the command again', () => {
+    const { engine } = createBuyMenuHud({ buyzone: 1 });
+
+    pressBuyMenuKey(engine);
+    pressBuyMenuKey(engine);
+
     assert.equal(engine.Menu.IsOpen('hellwave_buy'), false);
   });
 });
