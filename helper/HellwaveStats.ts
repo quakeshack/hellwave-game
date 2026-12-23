@@ -1,5 +1,6 @@
 import type { GameStatsRecipient } from '../../id1/helper/GameStats.ts';
 
+import { EventDelivery } from '../../../shared/EventDelivery.ts';
 import GameStats from '../../id1/helper/GameStats.ts';
 import { serializableObject, serializable } from '../../id1/helper/MiscHelpers.ts';
 
@@ -40,45 +41,45 @@ export default class HellwaveStats extends GameStats {
       this.round_current = roundNumber;
       this.round_total = roundTotal;
       this.round_monsters_limit = roundMonstersLimit;
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'round_current', this.round_current);
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'round_total', this.round_total);
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'round_monsters_limit', this.round_monsters_limit);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'round_current', this.round_current);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'round_total', this.round_total);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'round_monsters_limit', this.round_monsters_limit);
 
       this.monsters_total = 0;
       this.monsters_killed = 0;
 
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'monsters_total', this.monsters_total);
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'monsters_killed', this.monsters_killed);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'monsters_total', this.monsters_total);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'monsters_killed', this.monsters_killed);
     });
 
     serverEvents(this.engine).subscribe('game.phase.changed', (newPhase: HellwavePhase): void => {
       if (this.phase !== newPhase) {
         this.phase = newPhase;
-        this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'phase', this.phase);
+        this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'phase', this.phase);
       }
     });
 
     serverEvents(this.engine).subscribe('game.phase.endingtime', (newEndingTime: number): void => {
       if (this.phase_ending_time !== newEndingTime) {
         this.phase_ending_time = newEndingTime;
-        this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'phase_ending_time', this.phase_ending_time);
+        this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'phase_ending_time', this.phase_ending_time);
       }
     });
 
     serverEvents(this.engine).subscribe('game.monster.spawned', () => {
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'monsters_total', this.monsters_total);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'monsters_total', this.monsters_total);
     });
   }
 
   updateSquadStats(squadStanding: number, squadTotal: number): this {
     if (this.squad_standing !== squadStanding) {
       this.squad_standing = squadStanding;
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'squad_standing', this.squad_standing);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'squad_standing', this.squad_standing);
     }
 
     if (this.squad_total !== squadTotal) {
       this.squad_total = squadTotal;
-      this.engine.BroadcastClientEvent(true, clientEvent.STATS_UPDATED, 'squad_total', this.squad_total);
+      this.engine.BroadcastClientEvent(EventDelivery.reliable, clientEvent.STATS_UPDATED, 'squad_total', this.squad_total);
     }
 
     return this;
@@ -90,12 +91,12 @@ export default class HellwaveStats extends GameStats {
     console.assert(playerEntity.edict !== null, 'HellwaveStats.sendToPlayer requires a player edict');
     const targetEdict = playerEntity.edict!;
 
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'round_total', this.round_total);
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'round_current', this.round_current);
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'squad_standing', this.squad_standing);
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'squad_total', this.squad_total);
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'phase', this.phase);
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'phase_ending_time', this.phase_ending_time);
-    this.engine.DispatchClientEvent(targetEdict, true, clientEvent.STATS_INIT, 'round_monsters_limit', this.round_monsters_limit);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'round_total', this.round_total);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'round_current', this.round_current);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'squad_standing', this.squad_standing);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'squad_total', this.squad_total);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'phase', this.phase);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'phase_ending_time', this.phase_ending_time);
+    this.engine.DispatchClientEvent(targetEdict, EventDelivery.reliable, clientEvent.STATS_INIT, 'round_monsters_limit', this.round_monsters_limit);
   }
 }

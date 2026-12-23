@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { EventDelivery } from '../../../shared/EventDelivery.ts';
 import { EventBus } from '../../../engine/common/EventBus.ts';
 import type { ClientGameEventMap, ServerGameEventMap } from '../../../engine/common/EventBus.ts';
 import { createInertEdict, createInertEngineApi, createInertGameApi } from '../../../../test/support/entityMocks.ts';
@@ -111,29 +112,29 @@ void describe('HellwaveStats', () => {
     stats.sendToPlayer(playerEntity);
 
     assert.deepEqual(engineAPI.broadcasts, [
-      [true, clientEvent.STATS_UPDATED, 'round_current', 3],
-      [true, clientEvent.STATS_UPDATED, 'round_total', 12],
-      [true, clientEvent.STATS_UPDATED, 'round_monsters_limit', 48],
-      [true, clientEvent.STATS_UPDATED, 'monsters_total', 0],
-      [true, clientEvent.STATS_UPDATED, 'monsters_killed', 0],
-      [true, clientEvent.STATS_UPDATED, 'phase', phases.quiet],
-      [true, clientEvent.STATS_UPDATED, 'phase_ending_time', 30],
-      [true, clientEvent.STATS_UPDATED, 'squad_standing', 2],
-      [true, clientEvent.STATS_UPDATED, 'squad_total', 4],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'round_current', 3],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'round_total', 12],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'round_monsters_limit', 48],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'monsters_total', 0],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'monsters_killed', 0],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'phase', phases.quiet],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'phase_ending_time', 30],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'squad_standing', 2],
+      [EventDelivery.reliable, clientEvent.STATS_UPDATED, 'squad_total', 4],
     ]);
 
     assert.deepEqual(engineAPI.dispatches, [
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'monsters_total', 0],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'monsters_killed', 0],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'secrets_total', 0],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'secrets_found', 0],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'round_total', 12],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'round_current', 3],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'squad_standing', 2],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'squad_total', 4],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'phase', phases.quiet],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'phase_ending_time', 30],
-      [playerEntity.edict, true, clientEvent.STATS_INIT, 'round_monsters_limit', 48],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'monsters_total', 0],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'monsters_killed', 0],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'secrets_total', 0],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'secrets_found', 0],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'round_total', 12],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'round_current', 3],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'squad_standing', 2],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'squad_total', 4],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'phase', phases.quiet],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'phase_ending_time', 30],
+      [playerEntity.edict, EventDelivery.reliable, clientEvent.STATS_INIT, 'round_monsters_limit', 48],
     ]);
   });
 });

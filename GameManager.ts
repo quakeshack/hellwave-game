@@ -2,6 +2,7 @@ import type { EdictData, ServerEdict, ServerEngineAPI } from '../../shared/GameI
 import type { ServerGameAPI } from './GameAPI.ts';
 import type HellwaveStats from './helper/HellwaveStats.ts';
 
+import { EventDelivery } from '../../shared/EventDelivery.ts';
 import Vector from '../../shared/Vector.ts';
 
 import BaseEntity from '../id1/entity/BaseEntity.ts';
@@ -595,7 +596,7 @@ export default class GameManager {
         }
 
         const visiblePath = navpath.map((waypoint) => waypoint.add(player.view_ofs));
-        this.engine.DispatchClientEvent(clientEdict, false, clientEvent.NAV_HINT, ...visiblePath);
+        this.engine.DispatchClientEvent(clientEdict, EventDelivery.reliable, clientEvent.NAV_HINT, ...visiblePath);
       }).catch(() => {
         this.engine.ConsoleWarning('Navigation for buzone hint failed.\n');
       });
@@ -648,7 +649,7 @@ export default class GameManager {
         }
 
         const visiblePath = navpath.map((waypoint) => waypoint.add(player.view_ofs));
-        this.engine.DispatchClientEvent(clientEdict, false, clientEvent.NAV_HINT, ...visiblePath);
+        this.engine.DispatchClientEvent(clientEdict, EventDelivery.reliable, clientEvent.NAV_HINT, ...visiblePath);
       }).catch(() => {
         this.engine.ConsoleWarning('Navigation for last enemy hint failed.\n');
       });
