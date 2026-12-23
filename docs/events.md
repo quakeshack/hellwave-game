@@ -16,7 +16,9 @@ publishes, and for the event bus mechanism (buses, lifetimes, subscribe/unsubscr
 Hellwave sends client events with opcodes above 200, on top of id1's (see the
 [`id1` events](../../id1/docs/events.md#client-events) for those). The client game republishes each as
 `client.event-received.<opcode>` on `ClientEngineAPI.eventBus`; the opcodes are the `clientEvent` object in `Defs.ts`
-and their arguments are `HellwaveClientEventArguments` in `Events.ts`.
+and their arguments are `HellwaveClientEventArguments` in `Events.ts`. All of them are sent with
+`EventDelivery.reliable`, and so are the rounds, phases and squad counts, which go out as id1's `STATS_INIT` and
+`STATS_UPDATED` (`helper/HellwaveStats.ts`).
 
 | Event | Arguments | Description |
 | - | - | - |
