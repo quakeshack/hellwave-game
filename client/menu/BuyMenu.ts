@@ -1,9 +1,12 @@
-import type { ClientEngineAPI, MenuItem, MenuPage } from '../../../../shared/GameInterfaces.ts';
+import type { Action, ClientEngineAPI, MenuItem, MenuPage } from '../../../../shared/GameInterfaces.ts';
 
 import { K } from '../../../../shared/Keys.ts';
+import Vector from '../../../../shared/Vector.ts';
 import { formatMoney } from '../../Defs.ts';
 import { buyMenuItems, type BuyMenuItemId } from '../../entity/Player.ts';
 
+import BuyMenuCard, { BuyMenuCardState } from './BuyMenuCard.ts';
+import BuyMenuLayout, { GRID_WIDTH, GRID_X } from './BuyMenuLayout.ts';
 import MenuCommon from './MenuCommon.ts';
 import PurchaseQueue from './PurchaseQueue.ts';
 import type HellwaveHUD from '../HUD.ts';
@@ -12,12 +15,13 @@ import type HellwaveHUD from '../HUD.ts';
 // down in `tick()` every HUD frame regardless of whether the buy page itself is open.
 const FEEDBACK_DURATION_SECONDS = 3.0;
 
-// Buy-menu row layout, shared between the `VerticalLayout` config and the focus-marker
-// `customDraw` below so the two stay in sync.
-const BUY_MENU_START_Y = 70;
-const BUY_MENU_SPACING = 8;
-const BUY_MENU_CURSOR_X = 40;
-const BUY_MENU_LABEL_X = 70;
+// The lines above and below the grid of cards, in Hellwave's menu space.
+const HEADER_Y = 14;
+const HEADER_TEXT_SCALE = 2;
+const DETAIL_Y = 328;
+
+const TIME_COLOR = new Vector(0.75, 0.75, 0.75);
+const FEEDBACK_COLOR = new Vector(0.6, 1.0, 0.55);
 
 /**
  * Whether a key that reached the menu is the one a binding names. A letter arrives in upper case while Shift is held.
@@ -27,6 +31,17 @@ const BUY_MENU_LABEL_X = 70;
  */
 function isBoundKey(key: K, boundKey: string | null): boolean {
   return boundKey !== null && (K[key] ?? String.fromCharCode(key)).toLowerCase() === boundKey.toLowerCase();
+}
+
+/**
+ * Formats the time left as minutes and seconds.
+ * @param seconds Not negative.
+ * @returns For example `0:47`.
+ */
+function formatTimeLeft(seconds: number): string {
+  const wholeSeconds = Math.floor(seconds);
+
+  return `${Math.floor(wholeSeconds / 60)}:${(wholeSeconds % 60).toString().padStart(2, '0')}`;
 }
 
 /**
@@ -48,15 +63,30 @@ export default class HellwaveBuyMenu {
   readonly #engine: ClientEngineAPI;
   readonly #purchases: PurchaseQueue;
 
-  #actions: Map<BuyMenuItemId, MenuItem> = new Map();
-  #moneyLabel: MenuItem | null = null;
-  #feedbackLabel: MenuItem | null = null;
+  /** One card per item, in the order of the keys 1 to 9. */
+  readonly #cards: readonly BuyMenuCard[] = Object.entries(buyMenuItems)
+    .map(([key, item]) => new BuyMenuCard(Number(key) as BuyMenuItemId, item));
+
+  /** What the page selects and activates, one per card and in the same order. */
+  readonly #actions: readonly MenuItem[];
+
+  readonly #title: Action;
+  readonly #layout: BuyMenuLayout;
+
+  /** The server's answer to the last purchase, null once it has been shown long enough. */
+  #feedback: string | null = null;
   #feedbackExpiry = -Infinity;
 
   constructor(hud: HellwaveHUD, engine: ClientEngineAPI) {
     this.#hud = hud;
     this.#engine = engine;
     this.#purchases = new PurchaseQueue(engine);
+    this.#title = new engine.Menu.Action({ label: 'BUY' });
+    this.#layout = new BuyMenuLayout(engine, this.#cards);
+    this.#actions = this.#cards.map((card: BuyMenuCard): MenuItem => new engine.Menu.Action({
+      label: card.item.label,
+      action: (): void => { this.#purchases.add(card.itemId); },
+    }));
   }
 
   /**
@@ -70,80 +100,35 @@ export default class HellwaveBuyMenu {
    * each time one lands, so this page can freely open/close without any server round-trip.
    */
   register(): void {
-    const { Action, Label, MenuPage: MenuPageClass, VerticalLayout } = this.#engine.Menu;
-    const viewport = MenuCommon.getViewport(this.#engine);
-
-    this.#moneyLabel = new Label({ label: '' });
-    this.#feedbackLabel = new Label({ label: '', visible: false });
-
-    const items: MenuItem[] = [
-      new Label({ label: 'Available for purchase:' }),
-      this.#moneyLabel,
-    ];
-
-    for (const key of Object.keys(buyMenuItems)) {
-      const itemId = Number(key) as BuyMenuItemId;
-      const action = new Action({
-        label: '',
-        action: (): void => { this.#purchases.add(itemId); },
-      });
-      this.#actions.set(itemId, action);
-      items.push(action);
-    }
-
-    // Below the list, not above it -- so a purchase confirmation/rejection message never
-    // shifts the row positions the player is currently looking at.
-    items.push(this.#feedbackLabel);
+    const { MenuPage: MenuPageClass } = this.#engine.Menu;
 
     const page = new MenuPageClass({
-      // The built-in blinking cursor glyph is drawn via `customDraw` below instead -- see there
-      // for why.
-      layout: new VerticalLayout({
-        startY: BUY_MENU_START_Y, spacing: BUY_MENU_SPACING, labelX: BUY_MENU_LABEL_X, cursorX: BUY_MENU_CURSOR_X, showCursor: false,
-      }),
-      items,
+      layout: this.#layout,
+      items: [...this.#actions],
       // Hellwave is always coop-shaped, even solo -- other players, monsters, and the round
       // timer must keep running while one player is shopping, unlike the classic single-player
       // pause-on-menu behavior every other page keeps by default.
       pausesGame: false,
       onEnter: (): void => {
-        this.#refreshActions();
-        this.#refreshMoneyLabel();
+        this.#refreshCards();
+        this.#layout.restartTurn();
         this.#hud.setBuyMenuBlur(true);
       },
       onExit: (): void => { this.#hud.setBuyMenuBlur(false); },
       onEscape: (): void => { this.#engine.Menu.Pop(); },
-      // `VerticalLayout`'s own cursor (code 12/13) draws whatever a font's low-range "graphics"
-      // cells happen to contain -- not guaranteed to look like a selection indicator at all. Draw
-      // a plain printable `>` next to the focused row instead, computed fresh every frame directly
-      // from `page.cursor`/`page.items` so it's always in sync without a separate refresh hook.
       customDraw: (page: MenuPage): void => {
-        page.layout?.draw(page.items, page.cursor);
-
-        const { Menu } = this.#engine;
-        let y = BUY_MENU_START_Y;
-
-        for (const [index, item] of page.items.entries()) {
-          if (!item.visible) {
-            continue;
-          }
-
-          if (index === page.cursor && item.focusable) {
-            Menu.PrintWhite(BUY_MENU_CURSOR_X, y, '>');
-          }
-
-          y += item.getHeight() + BUY_MENU_SPACING;
-        }
+        this.#drawHeader();
+        this.#layout.draw(page.items, page.cursor);
+        this.#drawDetail(this.#cards[page.cursor]);
       },
       customHandleInput: (key: K, _page: MenuPage, defaultHandleInput: (key: K) => boolean): boolean => {
         if (key >= (49 as K) && key <= (57 as K)) { // '1'-'9'
-          const itemId = (key - 48) as BuyMenuItemId; // key - '0'
+          const card = this.#cards[key - 49];
 
-          // Rows are always shown now, even when unaffordable/unbuyable (dimmed via `enabled`)
-          // -- the numeric shortcut has to respect that the same way a click already does.
+          // The same rule as for a click: a card that is full or too expensive does nothing.
           // Whether the money still lasts after the purchases ahead of it is up to the server.
-          if (this.#actions.get(itemId)!.enabled) {
-            this.#purchases.add(itemId);
+          if (card.state === BuyMenuCardState.buyable) {
+            this.#purchases.add(card.itemId);
           }
 
           return true;
@@ -156,7 +141,7 @@ export default class HellwaveBuyMenu {
 
         return defaultHandleInput(key);
       },
-      viewport,
+      viewport: MenuCommon.getViewport(this.#engine),
     });
 
     this.#engine.Menu.RegisterPage('hellwave_buy', page);
@@ -192,7 +177,7 @@ export default class HellwaveBuyMenu {
   }
 
   /**
-   * Refresh the buy menu's rows and balance label -- only meaningful (and only does work) while
+   * Refresh the buy menu's cards -- only meaningful (and only does work) while
    * the menu is actually open, called whenever something changes that decides what can be bought: the clientdata, and
    * the immediate `MONEY_UPDATE` event a purchase fires, whichever lands first.
    */
@@ -201,25 +186,22 @@ export default class HellwaveBuyMenu {
       return;
     }
 
-    this.#refreshActions();
-    this.#refreshMoneyLabel();
+    this.#refreshCards();
   }
 
   /**
    * The server has answered a purchase: sends the next one and shows the message (e.g. "bought Heavy Armor!") for a few
    * seconds -- ticked down in `tick()`, which runs every HUD frame regardless of whether the buy page itself is visible.
+   * @param boughtItemId The item whose card flashes, null when the purchase was refused.
    */
-  handleAnswer(message: string): void {
+  handleAnswer(message: string, boughtItemId: BuyMenuItemId | null): void {
     this.#purchases.handleAnswer();
 
-    const feedbackLabel = this.#feedbackLabel;
-
-    if (feedbackLabel === null) {
-      return;
+    if (boughtItemId !== null) {
+      this.#layout.flash(boughtItemId);
     }
 
-    feedbackLabel.label = message;
-    feedbackLabel.visible = true;
+    this.#feedback = message;
     this.#feedbackExpiry = this.#engine.Time.game + FEEDBACK_DURATION_SECONDS;
   }
 
@@ -230,32 +212,54 @@ export default class HellwaveBuyMenu {
   tick(gametime: number): void {
     this.#purchases.tick(gametime);
 
-    const feedbackLabel = this.#feedbackLabel;
-
-    if (feedbackLabel !== null && feedbackLabel.visible && gametime >= this.#feedbackExpiry) {
-      feedbackLabel.visible = false;
+    if (this.#feedback !== null && gametime >= this.#feedbackExpiry) {
+      this.#feedback = null;
     }
+  }
+
+  #getMoney(): number {
+    return this.#hud.inventory.money[0] ?? 0;
   }
 
   /**
-   * Refresh every row's label and enabled state. Rows are always shown -- items the player can't
-   * currently afford or buy (e.g. armor/ammo already at cap) stay visible but dimmed (`Action`'s
-   * own `enabled`-gated draw/activation), so the full catalog is always visible as a reference.
+   * Works out what can be bought now. What cannot is dimmed but still selectable, so the line below the grid can say
+   * what is missing.
    */
-  #refreshActions(): void {
-    const currentMoney = this.#hud.inventory.money[0] ?? 0;
-    const availabilityContext = this.#hud.getBuyAvailabilityContext();
+  #refreshCards(): void {
+    const context = this.#hud.getBuyAvailabilityContext();
+    const money = this.#getMoney();
 
-    for (const [itemId, action] of this.#actions) {
-      const item = buyMenuItems[itemId];
-
-      action.enabled = item.available(availabilityContext) && item.cost <= currentMoney;
-      action.label = `[${itemId}] ${formatMoney(item.cost).padStart(5)} - ${item.label} (${item.grants})`;
+    for (const [index, card] of this.#cards.entries()) {
+      card.refresh(context, money);
+      this.#actions[index].enabled = card.state === BuyMenuCardState.buyable;
     }
   }
 
-  #refreshMoneyLabel(): void {
-    this.#moneyLabel!.label = `Balance: ${formatMoney(this.#hud.inventory.money[0] ?? 0)}`;
+  /** Title, time left and balance. The HUD leaves its own out while the menu is open. */
+  #drawHeader(): void {
+    const balance = formatMoney(this.#getMoney());
+    const timeLeft = this.#hud.getQuietTimeLeft();
+
+    MenuCommon.drawTitle(this.#engine, GRID_X, HEADER_Y, this.#title);
+
+    if (timeLeft !== null) {
+      MenuCommon.drawCenteredText(this.#engine, GRID_X, GRID_WIDTH, HEADER_Y, formatTimeLeft(timeLeft), { scale: HEADER_TEXT_SCALE, color: TIME_COLOR });
+    }
+
+    MenuCommon.drawText(
+      this.#engine, GRID_X + GRID_WIDTH - MenuCommon.measureText(this.#engine, balance, HEADER_TEXT_SCALE), HEADER_Y, balance,
+      { scale: HEADER_TEXT_SCALE, highlighted: true },
+    );
+  }
+
+  /** What the selected item brings, or for a few seconds what became of the last purchase. */
+  #drawDetail(card: BuyMenuCard): void {
+    if (this.#feedback !== null) {
+      MenuCommon.drawCenteredText(this.#engine, GRID_X, GRID_WIDTH, DETAIL_Y, this.#feedback, { color: FEEDBACK_COLOR });
+      return;
+    }
+
+    MenuCommon.drawCenteredText(this.#engine, GRID_X, GRID_WIDTH, DETAIL_Y, card.detail);
   }
 
   static Init(engineAPI: ClientEngineAPI): void {

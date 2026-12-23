@@ -2,6 +2,7 @@ import type { ClientEngineAPI, ClientEventValue, ClientGameEventMap, ServerEngin
 import type Vector from '../../shared/Vector.ts';
 import type { ClientEventTopics, Id1ClientEventArguments, Id1ServerEvents } from '../id1/Events.ts';
 import type { clientEvent } from './Defs.ts';
+import type { BuyMenuItemId } from './entity/Player.ts';
 import type { HellwavePhase } from './Phases.ts';
 
 /**
@@ -22,7 +23,8 @@ export interface HellwaveClientEventArguments extends Id1ClientEventArguments {
   /** Nothing sends this yet. */
   [clientEvent.ROUND_PHASE]: ClientEventValue[];
   [clientEvent.NAV_HINT]: [...waypoints: readonly Vector[]];
-  [clientEvent.BUY_MESSAGE]: [message: string];
+  /** The item is null when the purchase was refused. */
+  [clientEvent.BUY_MESSAGE]: [message: string, boughtItemId: BuyMenuItemId | null];
 }
 
 /** The events of the client side of Hellwave: id1's, its own opcodes by their topic names, and `hud.showscores`. */

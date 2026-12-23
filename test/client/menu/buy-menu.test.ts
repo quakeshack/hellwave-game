@@ -2,30 +2,30 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { K } from '../../../../../shared/Keys.ts';
-import type { PostProcessStack, PostProcessStackOptions } from '../../../../../shared/GameInterfaces.ts';
+import type { ClientEngineAPI, PostProcessStack, PostProcessStackOptions } from '../../../../../shared/GameInterfaces.ts';
 import { MenuItem } from '../../../../../engine/client/menu/MenuItem.ts';
-import { VerticalLayout, type MenuPage } from '../../../../../engine/client/menu/MenuPage.ts';
+import type { MenuPage } from '../../../../../engine/client/menu/MenuPage.ts';
 import { asClientEngineAPI, createMockClientEngine, createMockMenuAPI, type MockClientEngine } from '../../../../id1/test/client/fixtures.ts';
 import { createClientdata, createHellwaveGame, type HellwaveClientdata, type HellwaveGameStub } from '../fixtures.ts';
-import { itemAt, layoutOf, pressItem } from './fixtures.ts';
+import { itemAt, pressItem } from './fixtures.ts';
 
 await import('../../../../id1/GameAPI.ts');
 
 const { clientEvent, clientEventName, formatMoney, toBuyImpulse } = await import('../../../Defs.ts');
+const { items } = await import('../../../../id1/Defs.ts');
 const { buyMenuItems } = await import('../../../entity/Player.ts');
+const { phases } = await import('../../../Phases.ts');
 const hudModule = await import('../../../client/HUD.ts');
 
 const HellwaveHUD = hudModule.default;
 
-/**
- * Build the expected buy-menu row label for a catalog entry, matching `HellwaveBuyMenu`'s format.
- * @param impulse Catalog key (1-9).
- * @returns Expected row label.
- */
-function expectedBuyRowLabel(impulse: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9): string {
-  const item = buyMenuItems[impulse];
+type PreviewModel = Parameters<ClientEngineAPI['DrawModel']>[4];
 
-  return `[${impulse}] ${formatMoney(item.cost).padStart(5)} - ${item.label} (${item.grants})`;
+/** A model preview the menu asked for. */
+interface DrawnModel {
+  readonly name: string;
+  readonly yaw: number;
+  readonly brightness: number;
 }
 
 /**
@@ -50,8 +50,15 @@ function createBuyMenuHud(clientdataOverrides: Partial<HellwaveClientdata> = {},
   };
 
   const bindings: Record<string, string> = { hw_buymenu: 'b' };
+  const drawnModels: DrawnModel[] = [];
+  const missingModels = new Set<string>();
   const engine = Object.assign(createMockClientEngine({ ...engineOverrides, Menu: menuAPI }), {
     Key: { GetKeyForBinding: (binding: string): string | null => bindings[binding] ?? null },
+    // the menu only hands the model on, so its name is all a stand-in needs
+    FindModel: (name: string): PreviewModel | null => (missingModels.has(name) ? null : { name } as unknown as PreviewModel),
+    DrawModel(_x: number, _y: number, _width: number, _height: number, model: PreviewModel, options: Parameters<ClientEngineAPI['DrawModel']>[5] = {}): void {
+      drawnModels.push({ name: model.name, yaw: options.angles![1], brightness: options.brightness! });
+    },
   });
   const game = createHellwaveGame(engine, {
     clientdata: createClientdata(clientdataOverrides),
@@ -63,14 +70,31 @@ function createBuyMenuHud(clientdataOverrides: Partial<HellwaveClientdata> = {},
   HellwaveHUD.Init(asClientEngineAPI(engine));
   hud.init();
 
+  const getBuyMenuPage = (): MenuPage => {
+    assert.ok(buyMenuPage, 'the buy menu page is registered');
+    return buyMenuPage;
+  };
+
   return {
     engine,
     game,
     hud,
     bindings,
-    getBuyMenuPage: (): MenuPage => {
-      assert.ok(buyMenuPage, 'the buy menu page is registered');
-      return buyMenuPage;
+    missingModels,
+    getBuyMenuPage,
+    /**
+     * Draws the page once.
+     * @returns The texts, whichever of the font's two colors they have, and the models by name.
+     */
+    drawPage(this: void): { texts: string[]; models: Map<string, DrawnModel> } {
+      engine.drawStrings.length = 0;
+      drawnModels.length = 0;
+      getBuyMenuPage().draw();
+
+      return {
+        texts: engine.drawStrings.map(({ text }) => Array.from(text, (character) => String.fromCharCode(character.charCodeAt(0) % 128)).join('')),
+        models: new Map(drawnModels.map((model) => [model.name, model])),
+      };
     },
   };
 }
@@ -138,7 +162,7 @@ function pressBuyMenuKey(engine: MockClientEngine): void {
  * @param field Clientdata field name.
  * @param value New value.
  */
-function publishClientdataChange(game: HellwaveGameStub, engine: MockClientEngine, field: 'buyzone' | 'money' | 'health', value: number): void {
+function publishClientdataChange(game: HellwaveGameStub, engine: MockClientEngine, field: 'buyzone' | 'money' | 'health' | 'ammo_shells', value: number): void {
   // The two fields have different literal types (buyzone is -1, 0 or 1); the event carries plain numbers.
   const clientdata = game.clientdata as unknown as Record<string, number>;
   const previousValue = clientdata[field];
@@ -196,100 +220,49 @@ void describe('buy menu as a real menu page', () => {
     assert.equal(engine.Menu.IsOpen('hellwave_buy'), false);
   });
 
-  void test('refreshes row labels and the balance label, keeping every row visible but disabling what the player cannot yet afford', () => {
-    const { engine, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1, money: 0 });
-
-    engine.eventBus.publish('client.clientdata.field-changed', 'money', 150, 0);
-    pressBuyMenuKey(engine);
-
-    const page = getBuyMenuPage();
-    const moneyLabel = itemAt(page, 1, MenuItem);
-    const heavyArmorRow = itemAt(page, 2, MenuItem);
-    const shotgunRow = itemAt(page, 3, MenuItem);
-
-    assert.equal(moneyLabel.label, `Balance: ${formatMoney(150)}`);
-    assert.equal(heavyArmorRow.visible, true); // costs 100
-    assert.equal(heavyArmorRow.enabled, true);
-    assert.equal(heavyArmorRow.label, expectedBuyRowLabel(1));
-    assert.equal(shotgunRow.visible, true); // costs 200, can't afford yet -- still shown
-    assert.equal(shotgunRow.enabled, false);
-
-    engine.eventBus.publish('client.clientdata.field-changed', 'money', 250, 150);
-
-    assert.equal(moneyLabel.label, `Balance: ${formatMoney(250)}`);
-    assert.equal(shotgunRow.enabled, true);
-    assert.equal(shotgunRow.label, expectedBuyRowLabel(2));
-  });
-
-  void test('disables an affordable row whose available() predicate says it is already maxed out', () => {
-    const { engine, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1, money: 1000, armorvalue: 200 });
-
-    engine.eventBus.publish('client.clientdata.field-changed', 'money', 1000, 0);
-    pressBuyMenuKey(engine);
-
-    const heavyArmorRow = itemAt(getBuyMenuPage(), 2, MenuItem);
-
-    assert.equal(heavyArmorRow.visible, true);
-    assert.equal(heavyArmorRow.enabled, false); // affordable, but armor is already at the 200 cap
-  });
-
-  void test('activating a row sends its dedicated buy-impulse, never a plain weapon-select impulse', () => {
+  void test('activating a card sends its dedicated buy-impulse, never a plain weapon-select impulse', () => {
     const { engine, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1, money: 1000 });
 
     engine.eventBus.publish('client.clientdata.field-changed', 'money', 1000, 0);
     pressBuyMenuKey(engine);
 
-    pressItem(getBuyMenuPage(), 2);
+    pressItem(getBuyMenuPage(), 0);
 
     assert.deepEqual(engine.appendedConsoleText, [`impulse ${toBuyImpulse(1)}\n`]);
   });
 
-  void test('hovering the mouse over a row moves the focus cursor to it, like every other menu', () => {
-    const { engine, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1, money: 1000 });
+  void test('shows what became of a purchase in place of the detail line, for a few seconds', () => {
+    const { engine, hud, drawPage } = createBuyMenuHud({ buyzone: 1, money: 0 });
+    const detail = 'Heavy Armor: +200 armor - Q100 short';
 
-    engine.eventBus.publish('client.clientdata.field-changed', 'money', 1000, 0);
     pressBuyMenuKey(engine);
+    assert.ok(drawPage().texts.includes(detail));
 
-    const page = getBuyMenuPage();
+    engine.eventBus.publish(clientEventName(clientEvent.BUY_MESSAGE), 'bought Heavy Armor!', 1);
+    engine.Time.game += 2;
+    hud.draw();
+    assert.ok(drawPage().texts.includes('bought Heavy Armor!'));
+    assert.ok(!drawPage().texts.includes(detail));
 
-    // The built-in blinking cursor is disabled here on purpose (see the next test) -- hover
-    // still tracks `page.cursor` the normal way regardless, since that's `VerticalLayout.hitTest`,
-    // unrelated to whether it also draws its own cursor glyph.
-    const layout = layoutOf(page);
-    assert.ok(layout instanceof VerticalLayout);
-    assert.equal(layout.showCursor, false);
-
-    // Row y-positions: header (y=70) + money label (y=86) -- then item 1 (y=102) and item 2
-    // (y=118), each 8 tall plus 8 spacing. The feedback label now sits below the whole list, so
-    // it doesn't shift these.
-    page.updateHover(100, 104);
-    assert.equal(page.cursor, 2); // item 1 (Heavy Armor)
-
-    page.updateHover(100, 120);
-    assert.equal(page.cursor, 3); // item 2 (Shotgun / 20 shells)
+    engine.Time.game += 2;
+    hud.draw();
+    assert.ok(drawPage().texts.includes(detail));
+    assert.ok(!drawPage().texts.includes('bought Heavy Armor!'));
   });
 
-  void test('shows purchase feedback below the item list and lets it expire after a few seconds', () => {
-    const { engine, hud, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1, money: 0 });
+  void test('the HUD keeps its lines out of the menu, and brings them back', () => {
+    const { engine, hud } = createBuyMenuHud({ buyzone: 1, money: 0 });
+    const showsPrompt = (): boolean => {
+      engine.drawStrings.length = 0;
+      hud.draw();
+      return engine.drawStrings.some(({ text }) => text === 'Buyzone!');
+    };
 
+    assert.equal(showsPrompt(), true);
     pressBuyMenuKey(engine);
-
-    const page = getBuyMenuPage();
-    const feedbackLabel = itemAt(page, -1, MenuItem);
-
-    assert.equal(feedbackLabel.visible, false);
-
-    engine.eventBus.publish(clientEventName(clientEvent.BUY_MESSAGE), 'bought Heavy Armor!');
-
-    assert.equal(feedbackLabel.visible, true);
-    assert.equal(feedbackLabel.label, 'bought Heavy Armor!');
-
-    hud.draw(); // still within the expiry window
-    assert.equal(feedbackLabel.visible, true);
-
-    engine.Time.game += 10;
-    hud.draw();
-    assert.equal(feedbackLabel.visible, false);
+    assert.equal(showsPrompt(), false);
+    pressBuyMenuKey(engine);
+    assert.equal(showsPrompt(), true);
   });
 
   void test('customHandleInput routes 1-9 to their dedicated buy-impulse and falls back to default navigation otherwise', () => {
@@ -309,14 +282,14 @@ void describe('buy menu as a real menu page', () => {
     assert.deepEqual(engine.appendedConsoleText, [`impulse ${toBuyImpulse(9)}\n`]);
   });
 
-  void test('customHandleInput consumes the key but sends nothing for a disabled (unaffordable/unbuyable) row', () => {
+  void test('customHandleInput consumes the key but sends nothing for a disabled (unaffordable/unbuyable) card', () => {
     const { engine, getBuyMenuPage } = createBuyMenuHud({ buyzone: 1, money: 0 });
 
     pressBuyMenuKey(engine);
 
     const page = getBuyMenuPage();
 
-    // Item 9 (Megahealth) costs 1000 -- not affordable with a 0 balance, so its row is disabled.
+    // Item 9 (Megahealth) costs 1000 -- not affordable with a 0 balance, so its card is disabled.
     assert.equal(page.handleInput('9'.charCodeAt(0) as K), true);
     assert.deepEqual(engine.appendedConsoleText, []);
   });
@@ -331,6 +304,197 @@ void describe('buy menu as a real menu page', () => {
 
     assert.deepEqual(engine.appendedConsoleText, []);
     assert.equal(engine.Menu.IsOpen('hellwave_buy'), false);
+  });
+});
+
+void describe('the cards of the buy menu', () => {
+  /** What a player can carry at most. */
+  const SHELLS_FULL = 500;
+
+  /**
+   * Opens the menu and selects a card.
+   * @param itemId The item, 1 to 9.
+   * @param clientdata What the player has, next to being in a buy zone.
+   * @returns The rig, with the money synced.
+   */
+  function selectCard(itemId: number, clientdata: Partial<HellwaveClientdata>) {
+    const rig = createBuyMenuHud({ buyzone: 1, ...clientdata });
+
+    publishClientdataChange(rig.game, rig.engine, 'money', clientdata.money ?? 0);
+    pressBuyMenuKey(rig.engine);
+    rig.getBuyMenuPage().cursor = itemId - 1;
+
+    return rig;
+  }
+
+  void test('the line below says what an item brings, or what is in the way of buying it', () => {
+    const shotgun = items.IT_SHOTGUN;
+    const cases: Array<[string, number, Partial<HellwaveClientdata>, string, boolean]> = [
+      ['a new weapon', 2, { money: 200 }, 'Shotgun with 20 shells', true],
+      ['an owned weapon', 2, { money: 200, items: shotgun, ammo_shells: SHELLS_FULL - 1 }, 'Refill: +20 shells', true],
+      ['too expensive', 2, { money: 150 }, 'Shotgun with 20 shells - Q50 short', false],
+      ['an owned weapon, too expensive', 2, { money: 150, items: shotgun }, 'Refill: +20 shells - Q50 short', false],
+      ['a new weapon with its ammo full', 2, { money: 200, ammo_shells: SHELLS_FULL }, 'Shotgun with 20 shells', true],
+      ['full', 2, { money: 200, items: shotgun, ammo_shells: SHELLS_FULL }, 'Shotgun: you can\'t carry more', false],
+      ['full comes before too expensive', 2, { money: 0, items: shotgun, ammo_shells: SHELLS_FULL }, 'Shotgun: you can\'t carry more', false],
+      ['no weapon', 9, { money: 1000 }, 'Megahealth: +100 health', true],
+    ];
+
+    for (const [name, itemId, clientdata, detail, buyable] of cases) {
+      const { drawPage, getBuyMenuPage } = selectCard(itemId, clientdata);
+
+      assert.equal(drawPage().texts.at(-1), detail, name);
+      assert.equal(itemAt(getBuyMenuPage(), itemId - 1, MenuItem).enabled, buyable, name);
+    }
+  });
+
+  void test('a full card says so instead of its price, an owned weapon is marked whatever its ammo', () => {
+    const { drawPage, game, engine } = selectCard(1, { money: 100000, items: items.IT_SHOTGUN, ammo_shells: SHELLS_FULL });
+    const count = (text: string): number => drawPage().texts.filter((drawn) => drawn === text).length;
+
+    assert.equal(count('FULL'), 1);
+    assert.equal(count(formatMoney(buyMenuItems[2].cost)), 0);
+    assert.equal(count('OWNED'), 1);
+
+    // a shot while the menu is open makes room again
+    publishClientdataChange(game, engine, 'ammo_shells', SHELLS_FULL - 1);
+
+    assert.equal(count('FULL'), 0);
+    assert.equal(count(formatMoney(buyMenuItems[2].cost)), 1);
+    assert.equal(count('OWNED'), 1);
+  });
+
+  void test('money that comes in while the menu is open counts right away', () => {
+    const { drawPage, game, engine, getBuyMenuPage } = selectCard(2, { money: 150 });
+
+    publishClientdataChange(game, engine, 'money', 250);
+
+    assert.ok(drawPage().texts.includes(formatMoney(250)));
+    assert.equal(drawPage().texts.at(-1), 'Shotgun with 20 shells');
+    assert.equal(itemAt(getBuyMenuPage(), 1, MenuItem).enabled, true);
+  });
+
+  void test('the models of what cannot be bought are darker, and one that is not loaded is left out', () => {
+    const { drawPage, missingModels } = selectCard(1, { money: 150 });
+    missingModels.add(buyMenuItems[9].model);
+
+    const { texts, models } = drawPage();
+
+    assert.equal(models.size, 8);
+    assert.ok(texts.includes('Megahealth'));
+    assert.ok(models.get(buyMenuItems[2].model)!.brightness < models.get(buyMenuItems[1].model)!.brightness);
+  });
+
+  void test('only the model of the selected card turns, and it starts from where it stood', () => {
+    const { engine, drawPage, getBuyMenuPage } = selectCard(1, { money: 0 });
+    const yawOf = (itemId: 1 | 2): number => drawPage().models.get(buyMenuItems[itemId].model)!.yaw;
+    const resting = [yawOf(1), yawOf(2)];
+
+    engine.Time.local += 1;
+    assert.notEqual(yawOf(1), resting[0]);
+    assert.equal(yawOf(2), resting[1]);
+
+    getBuyMenuPage().cursor = 1;
+    assert.equal(yawOf(2), resting[1]);
+    assert.equal(yawOf(1), resting[0]);
+
+    engine.Time.local += 1;
+    assert.notEqual(yawOf(2), resting[1]);
+  });
+
+  void test('the background of a bought card flashes and fades out, every time it is bought', () => {
+    const { engine, drawPage } = selectCard(1, { money: 0 });
+    const answer = (boughtItemId: number | null): void => {
+      engine.eventBus.publish(clientEventName(clientEvent.BUY_MESSAGE), 'the answer', boughtItemId);
+    };
+    /**
+     * Draws the page.
+     * @returns The flashes: the large rectangles drawn over another one at the same place.
+     */
+    const flashes = (): Array<{ x: number; alpha: number }> => {
+      engine.drawRects.length = 0;
+      drawPage();
+      const seen = new Set<string>();
+
+      return engine.drawRects.filter(({ x, y, width, height }) => {
+        const isCard = width > 10 && height > 10;
+        const isOnTop = seen.has(`${x},${y}`);
+        seen.add(`${x},${y}`);
+        return isCard && isOnTop;
+      }).map(({ x, alpha }) => ({ x, alpha }));
+    };
+
+    engine.Time.local = 10;
+    assert.deepEqual(flashes(), []);
+    answer(null); // refused
+    assert.deepEqual(flashes(), []);
+
+    answer(2);
+    const [fresh, ...others] = flashes();
+    assert.deepEqual(others, []);
+    assert.equal(fresh.x, engine.Menu.ToScreenPosition(246, 38).x); // the second card
+
+    engine.Time.local += 0.2;
+    const [faded] = flashes();
+    assert.ok(faded.alpha > 0 && faded.alpha < fresh.alpha);
+
+    answer(2);
+    answer(3);
+    assert.deepEqual(flashes().map(({ alpha }) => alpha), [fresh.alpha, fresh.alpha]);
+
+    engine.Time.local += 5;
+    assert.deepEqual(flashes(), []);
+  });
+
+  void test('the mouse selects the card below it, a gap between cards selects nothing', () => {
+    const { getBuyMenuPage } = selectCard(1, { money: 0 });
+    const page = getBuyMenuPage();
+    // The first card is 148x88 at 90,38; the next ones start 156 to the right and 96 below.
+    const hits: Array<[string, number, number, number | null]> = [
+      ['top left corner of the first', 90, 38, 0],
+      ['bottom right corner of the first', 237, 125, 0],
+      ['gap to the right of the first', 240, 60, null],
+      ['gap below the first', 100, 130, null],
+      ['second', 246, 38, 1],
+      ['fourth', 90, 134, 3],
+      ['bottom right corner of the last', 549, 317, 8],
+      ['right of the last', 550, 317, null],
+      ['the line below', 320, 330, null],
+    ];
+
+    for (const [name, x, y, index] of hits) {
+      assert.equal(page.layout!.hitTest(page.items, x, y), index, name);
+    }
+  });
+
+  void test('the arrow keys move through the grid, also onto what cannot be bought', () => {
+    const { getBuyMenuPage } = selectCard(1, { money: 0 });
+    const page = getBuyMenuPage();
+    const press = (key: K): number => {
+      page.handleInput(key);
+      return page.cursor;
+    };
+
+    assert.deepEqual([K.RIGHTARROW, K.DOWNARROW, K.LEFTARROW, K.UPARROW].map(press), [1, 4, 3, 0]);
+  });
+
+  void test('the time left is the one of the quiet phase, and there is none in any other', () => {
+    const { engine, drawPage } = selectCard(1, { money: 0 });
+    const syncStat = (slot: string, value: number | string): void => {
+      engine.eventBus.publish(clientEventName(clientEvent.STATS_UPDATED), slot, value);
+    };
+    const timeLeft = (): string[] => drawPage().texts.filter((text) => /^\d+:\d\d$/.test(text));
+
+    engine.Time.game = 100;
+    syncStat('phase', phases.quiet);
+    syncStat('phase_ending_time', 165.9);
+    assert.deepEqual(timeLeft(), ['1:05']);
+
+    engine.Time.game = 170; // the server's word that the phase is over may be late
+    assert.deepEqual(timeLeft(), ['0:00']);
+
+    syncStat('phase', phases.normal);
+    assert.deepEqual(timeLeft(), []);
   });
 });
 
@@ -356,7 +520,7 @@ void describe('purchases in a row', () => {
         }
       },
       answer(this: void, message = 'bought it!'): void {
-        engine.eventBus.publish(clientEventName(clientEvent.BUY_MESSAGE), message);
+        engine.eventBus.publish(clientEventName(clientEvent.BUY_MESSAGE), message, null);
       },
       /** Lets the server's time go on and draws a frame. */
       wait(this: void, seconds: number): void {
@@ -394,7 +558,7 @@ void describe('purchases in a row', () => {
     const { type, answer, assertSent, getBuyMenuPage } = createShopping();
 
     type('1');
-    pressItem(getBuyMenuPage(), 3);
+    pressItem(getBuyMenuPage(), 1);
     assertSent(1);
 
     answer();

@@ -6,7 +6,7 @@ import Vector from '../../../shared/Vector.ts';
 
 import { MessageBag, Q1HUD } from '../../id1/client/HUD.ts';
 import { clientEvent, clientEventName, colors, formatMoney } from '../Defs.ts';
-import type { BuyMenuAvailabilityContext } from '../entity/Player.ts';
+import type { BuyMenuAvailabilityContext, BuyMenuItemId } from '../entity/Player.ts';
 import { phaseLabels, phases } from '../Phases.ts';
 
 import type { ClientGameAPI } from './ClientAPI.ts';
@@ -157,8 +157,8 @@ export default class HellwaveHUD extends Q1HUD {
       this.#buyMenu.refreshIfOpen();
     });
 
-    clientEvents(this.engine).subscribe(clientEventName(clientEvent.BUY_MESSAGE), (message: string): void => {
-      this.#buyMenu.handleAnswer(message);
+    clientEvents(this.engine).subscribe(clientEventName(clientEvent.BUY_MESSAGE), (message: string, boughtItemId: BuyMenuItemId | null): void => {
+      this.#buyMenu.handleAnswer(message, boughtItemId);
     });
   }
 
@@ -177,9 +177,13 @@ export default class HellwaveHUD extends Q1HUD {
   override draw(): void {
     super.draw();
 
-    this.#drawAccountBalance();
-    this.#drawRoundStats();
-    this.#drawBuyzonePrompt();
+    // They would shine through right behind the line below the cards, and the menu shows time and balance itself.
+    if (!this.#buyMenu.isOpen()) {
+      this.#drawAccountBalance();
+      this.#drawRoundStats();
+      this.#drawBuyzonePrompt();
+    }
+
     this.#buyMenu.tick(this.engine.Time.game);
     this.#drawPlayerNames();
   }
@@ -245,7 +249,19 @@ export default class HellwaveHUD extends Q1HUD {
   }
 
   /**
-   * What `BuyMenuItem.available()` looks at, from the last-synced clientdata -- lets `HellwaveBuyMenu` gray out
+   * How long the quiet phase goes on, the time in which the shop is open.
+   * @returns Seconds, 0 when it is about to end, or null in any other phase.
+   */
+  getQuietTimeLeft(): number | null {
+    if (this.stats?.phase !== phases.quiet) {
+      return null;
+    }
+
+    return Math.max(0, this.stats.phase_ending_time - this.engine.Time.game);
+  }
+
+  /**
+   * What `BuyMenuItem.available()` looks at, from the last-synced clientdata -- lets `HellwaveBuyMenu` mark
    * already-maxed items without a server round-trip. `game.clientdata` itself is protected.
    * @returns The player's items, health, armor and ammo.
    */
@@ -300,7 +316,7 @@ export default class HellwaveHUD extends Q1HUD {
       const roundString = `${this.stats!.round_current} / ${this.stats!.round_total}`;
 
       this.sbar.drawString(this.sbar.width - roundString.length * 16, -48, roundString, 2.0);
-      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * 7), -80, Q.secsToTime(this.stats!.phase_ending_time - this.engine.Time.game), 2.0);
+      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * 7), -80, Q.secsToTime(this.getQuietTimeLeft()!), 2.0);
       return;
     }
 
