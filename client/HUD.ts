@@ -6,7 +6,7 @@ import Vector from '../../../shared/Vector.ts';
 
 import { MessageBag, Q1HUD } from '../../id1/client/HUD.ts';
 import { clientEvent, clientEventName, colors, formatMoney } from '../Defs.ts';
-import type { BuyMenuAvailabilityContext } from '../entity/Player.ts';
+import type { BuyMenuAvailabilityContext, BuyMenuItemId } from '../entity/Player.ts';
 import { phaseLabels, phases } from '../Phases.ts';
 
 import type { ClientGameAPI } from './ClientAPI.ts';
@@ -97,8 +97,8 @@ export default class HellwaveHUD extends Q1HUD {
           console.assert(typeof value === 'number' && value >= -1 && value <= 1);
           const buyzone = value as -1 | 0 | 1;
 
-          if (buyzone !== 1 && this.#buyMenu.isOpen()) {
-            this.engine.Menu.Pop();
+          if (buyzone !== 1) {
+            this.#buyMenu.leaveBuyzone();
           }
           break;
         }
@@ -106,6 +106,17 @@ export default class HellwaveHUD extends Q1HUD {
         case 'money':
           console.assert(typeof value === 'number');
           this.inventory.money = [value as number, this.inventory.money[0], this.engine.Time.game];
+          this.#buyMenu.refreshIfOpen();
+          break;
+
+        // the rest of what `BuyMenuAvailabilityContext` looks at
+        case 'items':
+        case 'health':
+        case 'armorvalue':
+        case 'ammo_shells':
+        case 'ammo_nails':
+        case 'ammo_rockets':
+        case 'ammo_cells':
           this.#buyMenu.refreshIfOpen();
           break;
 
@@ -146,8 +157,8 @@ export default class HellwaveHUD extends Q1HUD {
       this.#buyMenu.refreshIfOpen();
     });
 
-    clientEvents(this.engine).subscribe(clientEventName(clientEvent.BUY_MESSAGE), (message: string): void => {
-      this.#buyMenu.showFeedback(message);
+    clientEvents(this.engine).subscribe(clientEventName(clientEvent.BUY_MESSAGE), (message: string, boughtItemId: BuyMenuItemId | null): void => {
+      this.#buyMenu.handleAnswer(message, boughtItemId);
     });
   }
 
@@ -166,9 +177,13 @@ export default class HellwaveHUD extends Q1HUD {
   override draw(): void {
     super.draw();
 
-    this.#drawAccountBalance();
-    this.#drawRoundStats();
-    this.#drawBuyzonePrompt();
+    // They would shine through right behind the line below the cards, and the menu shows time and balance itself.
+    if (!this.#buyMenu.isOpen()) {
+      this.#drawAccountBalance();
+      this.#drawRoundStats();
+      this.#drawBuyzonePrompt();
+    }
+
     this.#buyMenu.tick(this.engine.Time.game);
     this.#drawPlayerNames();
   }
@@ -234,13 +249,24 @@ export default class HellwaveHUD extends Q1HUD {
   }
 
   /**
-   * Snapshot of the clientdata fields a `BuyMenuItem.available()` predicate may inspect (e.g.
-   * armor/ammo caps) -- lets `HellwaveBuyMenu` gray out already-maxed items without a server
-   * round-trip. `game.clientdata` itself is protected.
-   * @returns Current armor value and shell ammo count.
+   * How long the quiet phase goes on, the time in which the shop is open.
+   * @returns Seconds, 0 when it is about to end, or null in any other phase.
+   */
+  getQuietTimeLeft(): number | null {
+    if (this.stats?.phase !== phases.quiet) {
+      return null;
+    }
+
+    return Math.max(0, this.stats.phase_ending_time - this.engine.Time.game);
+  }
+
+  /**
+   * What `BuyMenuItem.available()` looks at, from the last-synced clientdata -- lets `HellwaveBuyMenu` mark
+   * already-maxed items without a server round-trip. `game.clientdata` itself is protected.
+   * @returns The player's items, health, armor and ammo.
    */
   getBuyAvailabilityContext(): BuyMenuAvailabilityContext {
-    return { armorvalue: this.game.clientdata.armorvalue, ammo_shells: this.game.clientdata.ammo_shells };
+    return this.game.clientdata;
   }
 
   /**
@@ -290,7 +316,7 @@ export default class HellwaveHUD extends Q1HUD {
       const roundString = `${this.stats!.round_current} / ${this.stats!.round_total}`;
 
       this.sbar.drawString(this.sbar.width - roundString.length * 16, -48, roundString, 2.0);
-      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * 7), -80, Q.secsToTime(this.stats!.phase_ending_time - this.engine.Time.game), 2.0);
+      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * 7), -80, Q.secsToTime(this.getQuietTimeLeft()!), 2.0);
       return;
     }
 

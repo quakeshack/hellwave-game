@@ -42,7 +42,7 @@ export const clientEvent = Object.freeze({
   /** navigation hint */
   NAV_HINT: 203,
 
-  /** buy menu purchase feedback, args: message (string) */
+  /** the answer to a purchase, exactly one for each, args: message (string), id of the bought item (number, null when refused) */
   BUY_MESSAGE: 204,
 });
 
