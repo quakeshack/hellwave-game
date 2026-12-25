@@ -6,6 +6,10 @@ This is a mod I wrote to validate how easy it is to write a mod on top of the re
 
 This mod is a PVE co-op game similiar to titles like Killing Floor. You have to defend yourself against a horde of enemies and each killed enemy will yield in-game money you can use to buy weapon upgrades between waves of enemies.
 
+## Keys
+
+The keys Hellwave adds to Quake's are in `client.cfg` of the game data. The loading screen explains them with the key each one is bound to at that moment, next to the ones to move, jump and attack and a random tip ([client/LoadingTips.ts](client/LoadingTips.ts)), and "Customize controls" in the options changes them. A new one goes into all three: `client.cfg`, and the rows and cards in [client/KeyBindings.ts](client/KeyBindings.ts) and [client/LoadingScreen.ts](client/LoadingScreen.ts).
+
 ## Buy menu
 
 Between two waves, while the clock runs, you can shop in a buy zone. The key bound to `hw_buymenu` opens the menu there and closes it again (so does Escape); the game goes on meanwhile.

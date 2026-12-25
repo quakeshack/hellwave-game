@@ -1,4 +1,4 @@
-import type { ClientDamageEvent, ClientEngineAPI, Cvar, GLTexture, RefDef, SFX, StartGameInterface, ViewInput, ViewResult } from '../../../shared/GameInterfaces.ts';
+import type { ClientDamageEvent, ClientEngineAPI, Cvar, LoadingProgress, RefDef, SFX, StartGameInterface, ViewInput, ViewResult } from '../../../shared/GameInterfaces.ts';
 
 import sampleBSpline from '../../../shared/BSpline.ts';
 import type Vector from '../../../shared/Vector.ts';
@@ -11,6 +11,10 @@ import { MAP_CATALOG } from './MapCatalog.ts';
 
 import { FirstPersonMuzzleFlash } from './entity/FirstPersonMuzzleFlash.ts';
 import HellwaveHUD from './HUD.ts';
+import { DEFAULT_CONFIGS, KEY_BINDING_ROWS } from './KeyBindings.ts';
+import LoadingScreen from './LoadingScreen.ts';
+import LoadingTips from './LoadingTips.ts';
+import Logo from './Logo.ts';
 import HellwaveMenu from './menu/Menu.ts';
 import { generateRandomPlayerName } from './NameGenerator.ts';
 import TurretLabel from './TurretLabel.ts';
@@ -112,8 +116,6 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     },
   };
 
-  static loadingScreen: GLTexture | null = null;
-
   /**
    * `hw_view`: 0 is the engine's first-person view, 1 is Hellwave's own, a prototype of `ClientGameInterface.calcView`
    * (a steady eye: no bob, no roll into a strafe, no idle sway, no smoothing of steps, and a hit lifts the view).
@@ -144,7 +146,7 @@ export class ClientGameAPI extends Id1ClientGameAPI {
   // with its own main/profile/map-picker pages -- only the shared options/keys/quit/alert pages
   // (still built regardless) are ever reused. See plans/hellwave-menu-asset-cleanup.md.
   protected static override _getMenuInitOptions(): Id1MenuOptions {
-    return { classicFrontend: false };
+    return { classicFrontend: false, keyBindingRows: KEY_BINDING_ROWS, defaultConfigs: DEFAULT_CONFIGS };
   }
 
   protected override _updateEffects(): void {
@@ -185,6 +187,11 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     );
     result.weaponOrigin.setTo(origin[0], origin[1], origin[2] + viewheight);
     result.weaponAngles.setTo(-viewangles[0], viewangles[1], viewangles[2]);
+  }
+
+  override startFrame(): void {
+    LoadingTips.finish(); // the first frame in the game is what ends a loading for certain
+    super.startFrame();
   }
 
   override updateRefDef(refdef: RefDef): void {
@@ -234,6 +241,7 @@ export class ClientGameAPI extends Id1ClientGameAPI {
 
     this.viewVariant = engineAPI.RegisterCvar('hw_view', '0');
 
+    Logo.Init(engineAPI);
     HellwaveMenu.Init(engineAPI);
     TurretPreview.Init(engineAPI);
 
@@ -242,13 +250,6 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     if (engineAPI.GetCvar('_cl_name')?.string === 'player') {
       engineAPI.SetCvar('_cl_name', generateRandomPlayerName());
     }
-
-    void engineAPI.LoadPicFromFile('gfx/loadingscreen.png').then((texture: GLTexture): void => {
-      texture.lockTextureMode('GL_LINEAR');
-      this.loadingScreen = texture;
-    }).catch((): void => {
-      engineAPI.ConsoleWarning('Couldn\'t load loading screen picture.\n');
-    });
 
     // Make sure we enable a few engine features.
     engineAPI.GetCvar('r_bloom')!.set(true);
@@ -263,27 +264,16 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     super.Shutdown(engineAPI);
 
     TurretPreview.Shutdown(engineAPI);
-
-    if (this.loadingScreen !== null) {
-      this.loadingScreen.free();
-      this.loadingScreen = null;
-    }
+    Logo.Shutdown();
   }
 
-  override drawLoading(): void {
-    const { width, height } = this.engine.Screen;
-    const loadingScreen = ClientGameAPI.loadingScreen;
-
-    if (loadingScreen === null) {
-      return;
-    }
-
-    this.engine.DrawPic(
-      (width - loadingScreen.width * 0.8) / 2,
-      (height - loadingScreen.height * 0.8) / 2,
-      loadingScreen,
-      0.8,
-    );
+  /**
+   * Draws Hellwave's loading screen: the keys of the game and how far the loading is.
+   * @returns True, it always shows the progress itself.
+   */
+  static DrawLoading(engineAPI: ClientEngineAPI, progress: LoadingProgress | null): boolean {
+    new LoadingScreen(engineAPI).draw(progress);
+    return true;
   }
 
   static override GetStartGameInterface(engineAPI: ClientEngineAPI): StartGameHandler {
