@@ -29,6 +29,8 @@ export function createClientdata(overrides: Partial<HellwaveClientdata> = {}): H
     money: 0,
     buyzone: 0,
     spectating: false,
+    turret_preview: 0,
+    turret_preview_text: '',
     ...overrides,
   };
 }

@@ -1,11 +1,11 @@
-import type { ClientDamageEvent, ClientEngineAPI, Cvar, GLTexture, SFX, StartGameInterface, ViewInput, ViewResult } from '../../../shared/GameInterfaces.ts';
+import type { ClientDamageEvent, ClientEngineAPI, Cvar, GLTexture, RefDef, SFX, StartGameInterface, ViewInput, ViewResult } from '../../../shared/GameInterfaces.ts';
 
 import sampleBSpline from '../../../shared/BSpline.ts';
 import type Vector from '../../../shared/Vector.ts';
 
 import { ClientGameAPI as Id1ClientGameAPI, type Id1Clientdata } from '../../id1/client/ClientAPI.ts';
 import type { Id1MenuOptions } from '../../id1/client/Menu.ts';
-import { clientEvent, clientEventName } from '../Defs.ts';
+import { clientEvent, clientEventName, turretPreview } from '../Defs.ts';
 import { ServerGameAPI } from '../GameAPI.ts';
 import { MAP_CATALOG } from './MapCatalog.ts';
 
@@ -13,12 +13,18 @@ import { FirstPersonMuzzleFlash } from './entity/FirstPersonMuzzleFlash.ts';
 import HellwaveHUD from './HUD.ts';
 import HellwaveMenu from './menu/Menu.ts';
 import { generateRandomPlayerName } from './NameGenerator.ts';
+import TurretLabel from './TurretLabel.ts';
+import TurretPreview from './TurretPreview.ts';
 import { clientEvents } from '../Events.ts';
 
 interface HellwaveClientdata extends Id1Clientdata {
   money: number;
   buyzone: -1 | 0 | 1;
   spectating: boolean;
+  /** What the turret key would do, while the server is asked for it (`TurretPreview`). */
+  turret_preview: turretPreview;
+  /** The line that goes with it. */
+  turret_preview_text: string;
 }
 
 interface HellwavePhaseSfx {
@@ -94,6 +100,9 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     buyzone: 0,
 
     spectating: false,
+
+    turret_preview: turretPreview.none,
+    turret_preview_text: '',
   };
 
   sfx: HellwaveClientSfx = {
@@ -113,6 +122,12 @@ export class ClientGameAPI extends Id1ClientGameAPI {
 
   /** The flash sprite on the view model's muzzle, for the player's own shots. */
   readonly #firstPersonFlash: FirstPersonMuzzleFlash = new FirstPersonMuzzleFlash(this.engine);
+
+  /** Shows where a turret would go while its key is held. */
+  readonly #turretPreview: TurretPreview = new TurretPreview(this, this.engine);
+
+  /** Whose turret it is and how it is doing, above each one nearby. */
+  readonly #turretLabel: TurretLabel = new TurretLabel(this.engine);
 
   /** How far a recent hit lifts the view, in degrees, falling off at `VIEW_KICK_DECAY` degrees per second. */
   #viewKick = 0;
@@ -172,8 +187,28 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     result.weaponAngles.setTo(-viewangles[0], viewangles[1], viewangles[2]);
   }
 
+  override updateRefDef(refdef: RefDef): void {
+    super.updateRefDef(refdef);
+    this.#turretPreview.update();
+  }
+
+  override draw(): void {
+    super.draw();
+
+    // the line about a sale belongs to the label of the turret, everything else goes below the crosshair
+    if (!this.#turretLabel.draw(this.#turretPreview.saleCaption)) {
+      this.#turretPreview.draw();
+    }
+  }
+
+  override shutdown(): void {
+    this.#turretPreview.dispose();
+    super.shutdown();
+  }
+
   override init(): void {
     super.init();
+    this.#turretPreview.activate();
 
     // a hit lifts the view for a moment, the amount of the damage that got through, not more than 10 degrees
     clientEvents(this.engine).subscribe('client.damage', (event: ClientDamageEvent): void => {
@@ -200,6 +235,7 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     this.viewVariant = engineAPI.RegisterCvar('hw_view', '0');
 
     HellwaveMenu.Init(engineAPI);
+    TurretPreview.Init(engineAPI);
 
     // Give first-time players a real name instead of the shared "player" cvar default. Runs
     // once: _cl_name is ARCHIVE-flagged, so it's never literally "player" again after this.
@@ -225,6 +261,8 @@ export class ClientGameAPI extends Id1ClientGameAPI {
 
   static override Shutdown(engineAPI: ClientEngineAPI): void {
     super.Shutdown(engineAPI);
+
+    TurretPreview.Shutdown(engineAPI);
 
     if (this.loadingScreen !== null) {
       this.loadingScreen.free();
