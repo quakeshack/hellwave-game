@@ -29,10 +29,9 @@ export const KEY_CARDS: readonly KeyCard[] = [
   { command: keyCommands.previousWeapon, defaultKey: 'q', title: 'Previous weapon', hint: [] },
   { command: keyCommands.nextWeapon, defaultKey: 'e', title: 'Next weapon', hint: [] },
   { command: keyCommands.inviteFriends, defaultKey: 'F7', title: 'Invite friends', hint: ['Copies a link', 'to your game'] },
-  { command: keyCommands.talk, defaultKey: 'g', title: 'Talk', hint: ['Hold it while', 'you speak'] },
 ];
 
-/** The line above the cards: how to get around and shoot, for those who are new to it. */
+/** The line above the cards: how to get around, shoot and talk to the others. */
 const BASIC_KEYS: ReadonlyArray<{ readonly title: string; readonly keys: readonly KeyHint[] }> = [
   {
     title: 'Move',
@@ -45,6 +44,7 @@ const BASIC_KEYS: ReadonlyArray<{ readonly title: string; readonly keys: readonl
   },
   { title: 'Jump', keys: [{ command: '+jump', defaultKey: 'SPACE' }] },
   { title: 'Attack', keys: [{ command: '+attack', defaultKey: 'MOUSE1' }] },
+  { title: 'Talk', keys: [{ command: keyCommands.talk, defaultKey: 'g' }] },
 ];
 
 /** How a key is drawn. */
@@ -65,20 +65,20 @@ const SMALL_KEY: KeyStyle = { height: 16, frontHeight: 2, nameScale: 1 };
 const SMALL_KEY_MIN_WIDTH = 16;
 const SMALL_KEY_PADDING = 4;
 const SMALL_KEY_GAP = 3;
-/** Between the keys of the line and what they do, and from there to the next keys. */
+/** Between the keys of the line and what they do, and from there to the next keys, which is less when their names are long. */
 const BASIC_TITLE_GAP = 8;
 const BASIC_GROUP_GAP = 32;
 
 const COLUMNS = 3;
 const CARD_WIDTH = 188;
-const CARD_HEIGHT = 44;
+const CARD_HEIGHT = 64;
 const CARD_GAP = 8;
 const GRID_WIDTH = COLUMNS * CARD_WIDTH + (COLUMNS - 1) * CARD_GAP;
 const GRID_X = (VIEWPORT_WIDTH - GRID_WIDTH) / 2;
-const GRID_Y = 98;
+const GRID_Y = 100;
 
 const KEY_WIDTH = 44;
-const LARGE_KEY: KeyStyle = { height: 34, frontHeight: 4, nameScale: 2 };
+const LARGE_KEY: KeyStyle = { height: 40, frontHeight: 5, nameScale: 2 };
 const KEY_MARGIN = 8;
 const KEY_BORDER = 1;
 /** What the name of a key leaves free on both sides together. */
@@ -138,12 +138,7 @@ export default class LoadingScreen {
     this.#drawLogo();
 
     for (const [index, card] of KEY_CARDS.entries()) {
-      const row = Math.floor(index / COLUMNS);
-      const cardsInRow = Math.min(COLUMNS, KEY_CARDS.length - row * COLUMNS);
-      const rowWidth = cardsInRow * (CARD_WIDTH + CARD_GAP) - CARD_GAP;
-
-      // the last row is in the middle when it is not full
-      this.#drawCard(card, MenuCommon.centerX(0, VIEWPORT_WIDTH, rowWidth) + (index % COLUMNS) * (CARD_WIDTH + CARD_GAP), GRID_Y + row * (CARD_HEIGHT + CARD_GAP));
+      this.#drawCard(card, GRID_X + (index % COLUMNS) * (CARD_WIDTH + CARD_GAP), GRID_Y + Math.floor(index / COLUMNS) * (CARD_HEIGHT + CARD_GAP));
     }
 
     this.#drawBasicKeys();
@@ -173,7 +168,9 @@ export default class LoadingScreen {
 
       return { title, names, widths, width: keysWidth + BASIC_TITLE_GAP + this.#measureText(title) };
     });
-    const lineWidth = groups.reduce((sum, { width }) => sum + width + BASIC_GROUP_GAP, -BASIC_GROUP_GAP);
+    const groupsWidth = groups.reduce((sum, { width }) => sum + width, 0);
+    const groupGap = Math.min(BASIC_GROUP_GAP, (VIEWPORT_WIDTH - groupsWidth) / (groups.length - 1));
+    const lineWidth = groupsWidth + groupGap * (groups.length - 1);
     let groupX = MenuCommon.centerX(0, VIEWPORT_WIDTH, lineWidth);
 
     for (const { title, names, widths, width } of groups) {
@@ -185,7 +182,7 @@ export default class LoadingScreen {
       }
 
       this.#drawText(x - SMALL_KEY_GAP + BASIC_TITLE_GAP, BASIC_KEYS_Y + (SMALL_KEY.height - CHARACTER_SIZE) / 2, title, { color: LIGHT_GRAY });
-      groupX += width + BASIC_GROUP_GAP;
+      groupX += width + groupGap;
     }
   }
 

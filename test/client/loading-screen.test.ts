@@ -18,13 +18,13 @@ const DEFAULT_KEYS: Readonly<Record<string, readonly string[]>> = {
   'impulse 12': ['q'],
   'impulse 10': ['/', '0', 'e'],
   'invite': ['F7'],
-  '+voip': ['g'],
   '+forward': ['UPARROW', 'w'],
   '+moveleft': [',', 'a'],
   '+back': ['DOWNARROW', 's'],
   '+moveright': ['.', 'd'],
   '+jump': ['ENTER', 'SPACE'],
   '+attack': ['CTRL', 'MOUSE1'],
+  '+voip': ['g'],
 };
 
 /** The console font has its second color 128 characters further on. */
@@ -77,23 +77,22 @@ void describe('Hellwave loading screen', () => {
       ['Previous weapon', '[Q]'],
       ['Next weapon', '[E]'],
       ['Invite friends', '[F7]'],
-      ['Talk', '[G]'],
     ]);
   });
 
-  void test('has a line with the keys to move, jump and attack', () => {
+  void test('has a line with the keys to move, jump, attack and talk', () => {
     const { texts } = drawLoadingScreen();
 
-    assert.deepEqual(texts.slice(texts.indexOf('[W]'), texts.indexOf('Attack') + 1), ['[W]', '[A]', '[S]', '[D]', 'Move', '[SPACE]', 'Jump', '[MOUSE1]', 'Attack']);
+    assert.deepEqual(texts.slice(texts.indexOf('[W]'), texts.indexOf('Talk') + 1), ['[W]', '[A]', '[S]', '[D]', 'Move', '[SPACE]', 'Jump', '[MOUSE1]', 'Attack', '[G]', 'Talk']);
   });
 
   void test('keeps that line on the screen and its keys apart, whatever they are called', () => {
     const { engine, texts } = drawLoadingScreen({
       keys: { '+forward': ['MWHEELDOWN'], '+moveleft': ['RIGHTARROW'], '+back': ['BACKSPACE'], '+moveright': [], '+jump': ['MWHEELUP'], '+attack': ['CTRL'] },
     });
-    const line = engine.drawStrings.slice(texts.indexOf('[MWHEELDOWN]'), texts.indexOf('Attack') + 1);
+    const line = engine.drawStrings.slice(texts.indexOf('[MWHEELDOWN]'), texts.indexOf('Talk') + 1);
 
-    assert.equal(line.length, 9);
+    assert.equal(line.length, 11);
     assert.ok(line[0].x >= 0);
 
     for (const [index, text] of line.entries()) {
