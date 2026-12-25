@@ -1,5 +1,6 @@
 import type { Action, ClientEngineAPI, DiscoveredSession, GLTexture, MenuItem } from '../../../../shared/GameInterfaces.ts';
 
+import Logo from '../Logo.ts';
 import { MAP_CATALOG } from '../MapCatalog.ts';
 
 import MenuCommon, { LABEL_LINE_HEIGHT } from './MenuCommon.ts';
@@ -64,8 +65,6 @@ const SESSION_ROW_CONTENT_HEIGHT = ROUND_LINE_OFFSET + LABEL_LINE_HEIGHT;
 // itself from the content, leaving it flush with no breathing room; this adds a deliberate margin
 // on top of that.
 const SESSION_ROW_BORDER_PADDING = 4;
-
-let hiResLogoPic: GLTexture | null = null;
 
 /**
  * Per-session-row data the custom layout needs at draw time, beyond what an `Action`'s own
@@ -156,15 +155,11 @@ export default class MainMenu {
    * loading (or if it failed to load at all).
    */
   static #drawLogo(engineAPI: ClientEngineAPI): void {
-    if (hiResLogoPic === null) {
-      engineAPI.Menu.PrintWhite(SIDEBAR_X, HEADER_TOP_MARGIN, 'HELLWAVE');
-      return;
-    }
-
-    const scale = (LOGO_VIRTUAL_WIDTH * engineAPI.Menu.viewportScale) / hiResLogoPic.width;
     const { x, y } = MenuCommon.toScreenPosition(engineAPI, SIDEBAR_X, HEADER_TOP_MARGIN);
 
-    engineAPI.DrawPic(x, y, hiResLogoPic, scale);
+    if (!Logo.draw(engineAPI, x, y, LOGO_VIRTUAL_WIDTH * engineAPI.Menu.viewportScale)) {
+      engineAPI.Menu.PrintWhite(SIDEBAR_X, HEADER_TOP_MARGIN, 'HELLWAVE');
+    }
   }
 
   /**
@@ -193,13 +188,6 @@ export default class MainMenu {
     const { Menu } = engineAPI;
     const { Action, Label, MenuPage: MenuPageClass } = Menu;
     const viewport = MenuCommon.getViewport(engineAPI);
-
-    engineAPI.LoadPicFromFile('gfx/logo.png').then((texture: GLTexture): void => {
-      texture.lockTextureMode('GL_LINEAR'); // smooth scaling, matches the loading-screen texture
-      hiResLogoPic = texture;
-    }).catch((): void => {
-      engineAPI.ConsoleWarning('Couldn\'t load hellwave logo picture.\n');
-    });
 
     // Same up-front load-and-cache recipe as NewGameMenu's map-picker cards, keyed by map name so
     // a session row can resolve its thumbnail and label with a plain lookup once loading resolves.

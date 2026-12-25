@@ -169,9 +169,22 @@ export default class MenuCommon {
    * @returns The width of the text in the console font, in virtual menu-space units.
    */
   static measureText(engineAPI: ClientEngineAPI, text: string, scale = 1): number {
-    const { viewportScale } = engineAPI.Menu;
+    return MenuCommon.measureTextAt(engineAPI.Menu.viewportScale, text, scale);
+  }
 
+  /**
+   * Measures a text like {@link MenuCommon.measureText}, for what is drawn outside of a page.
+   * @returns The width of the text in the console font, in the units `viewportScale` makes pixels of.
+   */
+  static measureTextAt(viewportScale: number, text: string, scale = 1): number {
     return text.length * Math.floor(CHARACTER_SIZE * scale * viewportScale) / viewportScale;
+  }
+
+  /**
+   * @returns The text in the characters of the font's second color.
+   */
+  static highlight(text: string): string {
+    return String.fromCharCode(...Array.from(text, (character: string): number => character.charCodeAt(0) + HIGHLIGHTED_CHARACTER_OFFSET));
   }
 
   /**
@@ -179,11 +192,8 @@ export default class MenuCommon {
    */
   static drawText(engineAPI: ClientEngineAPI, x: number, y: number, text: string, { scale = 1, color, highlighted = false }: TextStyle = {}): void {
     const position = MenuCommon.toScreenPosition(engineAPI, x, y);
-    const characters = highlighted
-      ? String.fromCharCode(...Array.from(text, (character: string): number => character.charCodeAt(0) + HIGHLIGHTED_CHARACTER_OFFSET))
-      : text;
 
-    engineAPI.DrawString(position.x, position.y, characters, scale * engineAPI.Menu.viewportScale, color);
+    engineAPI.DrawString(position.x, position.y, highlighted ? MenuCommon.highlight(text) : text, scale * engineAPI.Menu.viewportScale, color);
   }
 
   /**
