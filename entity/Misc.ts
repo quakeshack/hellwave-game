@@ -41,7 +41,7 @@ export class HellwaveYellowLargeFlameLightEntity extends FlameSpriteLightEntity 
 }
 
 /**
- * QUAKED light_flame_small_yellow (0 1 0) (-8 -8 -8) (8 8 8) START_OFF
+ * QUAKED light_flame_small_yellow (0 1 0) (-8 -8 -8) (8 8 8)
  * Small yellow flame ball, replacing Quake's alias model with a GIF sprite.
  */
 @serializableObject

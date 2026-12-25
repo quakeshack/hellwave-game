@@ -19,6 +19,7 @@ import { WallEntity } from './Props.ts';
  * Buyzone. Players can buy items while inside this zone.
  * Will be automatically kicked out when the round starts.
  * It's also mastering connected entities such as shutters and lights.
+ * "target" the targetname of its shutters, its lights and the func_spawnzone_players it puts players in
  */
 @serializableObject
 export class BuyZoneEntity extends BaseTriggerEntity {
@@ -197,8 +198,9 @@ export class BuyZoneEntity extends BaseTriggerEntity {
  * QUAKED func_buyzone_shutters (0.5 0 0.5) ?
  * Buyzone shutters. Will close when the round starts.
  *
- * style: 0 - default, shutters are closed when the buyzone is closed
- *        1 - inverted, shutters are closed when the buyzone is open
+ * "style"
+ * 0) shutters are closed when the buyzone is closed (default)
+ * 1) inverted, shutters are closed when the buyzone is open
  */
 @serializableObject
 export class BuyZoneShuttersEntity extends WallEntity {
@@ -267,8 +269,7 @@ class BaseSpawnZoneEntity extends BaseEntity {
  * QUAKED func_spawnzone_monsters (0.5 0 0.5) ? INACTIVE
  * Spawn area. Monsters will be spawned inside this area.
  *
- * Spawnflags:
- * INACTIVE - do not contribute to the spawn point list until activated (use)
+ * INACTIVE: do not contribute to the spawn point list until activated (use)
  */
 @serializableObject
 export class MonstersSpawnZoneEntity extends BaseSpawnZoneEntity {
