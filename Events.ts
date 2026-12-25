@@ -25,6 +25,7 @@ export interface HellwaveClientEventArguments extends Id1ClientEventArguments {
   [clientEvent.NAV_HINT]: [...waypoints: readonly Vector[]];
   /** The item is null when the purchase was refused. */
   [clientEvent.BUY_MESSAGE]: [message: string, boughtItemId: BuyMenuItemId | null];
+  [clientEvent.KILL_STREAK]: [kills: number, bonus: number, endingTime: number];
 }
 
 /** The events of the client side of Hellwave: id1's, its own opcodes by their topic names, and `hud.showscores`. */

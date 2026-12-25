@@ -44,6 +44,9 @@ export const clientEvent = Object.freeze({
 
   /** the answer to a purchase, exactly one for each, args: message (string), id of the bought item (number, null when refused) */
   BUY_MESSAGE: 204,
+
+  /** the player's kill streak grew, args: kills (number), bonus of the whole streak so far (number), ending time (game time, number) */
+  KILL_STREAK: 205,
 });
 
 /**

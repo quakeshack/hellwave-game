@@ -11,6 +11,7 @@ import type BaseEntity from '../../id1/entity/BaseEntity.ts';
 
 import { channel, clientEvent, dead, flags, formatMoney, fromBuyImpulse, items, moveType, solid } from '../Defs.ts';
 import { phases } from '../Phases.ts';
+import KillStreaks from '../helper/KillStreaks.ts';
 
 import { AXE_HOLSTER_TAG, AXE_TAG, GUN_TAG, HeldWeaponEntity } from './HeldWeapons.ts';
 import { HellwaveBackpackEntity } from './Items.ts';
@@ -195,6 +196,18 @@ export default class HellwavePlayer extends PlayerEntity {
 
   @serializable buyzone_time = 0;
   @serializable spectating = false;
+
+  /** The kills of the current streak. It is over once `streak_ending_time` has passed, the count stays until the next kill. */
+  @serializable streak_kills = 0;
+
+  /** What the current streak has brought so far on top of the flat reward of its kills. */
+  @serializable streak_bonus = 0;
+
+  /** The last moment (game time) at which another kill still continues the streak. */
+  @serializable streak_ending_time = 0;
+
+  /** `streak_kills` when the streak was last announced, `null` while there is nothing new to announce. Not saved: it lasts one frame. */
+  protected _announcedStreakKills: number | null = null;
 
   /** The gun other players see in this player's hand, or on the back while the axe is out. */
   @serializable protected _heldGun: HeldWeaponEntity | null = null;
@@ -413,6 +426,7 @@ export default class HellwavePlayer extends PlayerEntity {
     super.connected();
 
     this.money = 1000;
+    this.endStreak();
   }
 
   override disconnected(): void {
@@ -543,6 +557,60 @@ export default class HellwavePlayer extends PlayerEntity {
         this.startSound(channel.CHAN_WEAPON, 'weapons/lock4.wav');
       }
     }
+  }
+
+  /**
+   * Pays the player for a monster: `KillStreaks.KILL_REWARD`, and the bonus when the kill continues a streak. Whoever is dead or
+   * spectating by the time their grenade goes off gets the flat reward only. Announces nothing, see `announceStreak()`.
+   */
+  rewardMonsterKill(): void {
+    const { time, streaktime } = this.game as ServerGameAPI;
+
+    if (streaktime <= 0 || this.spectating || this.health <= 0) {
+      this.updateMoney(KillStreaks.KILL_REWARD);
+      return;
+    }
+
+    if (time > this.streak_ending_time) {
+      this.endStreak();
+    }
+
+    this._announcedStreakKills ??= this.streak_kills;
+    this.streak_kills += 1;
+    this.streak_ending_time = time + streaktime;
+
+    const bonus = KillStreaks.bonusOfKill(this.streak_kills);
+
+    this.streak_bonus += bonus;
+    this.updateMoney(KillStreaks.KILL_REWARD + bonus);
+  }
+
+  /** The next kill starts a new streak. The bonus paid so far stays with the player. */
+  endStreak(): void {
+    this.streak_kills = 0;
+    this.streak_bonus = 0;
+    this.streak_ending_time = 0;
+    this._announcedStreakKills = null;
+  }
+
+  /**
+   * Tells the client about all kills its streak has gained since the last call, in one `KILL_STREAK`. Called once per server frame,
+   * so that a blast counts as one step.
+   * @returns The name of the streak when the teammates should hear of it too, `null` otherwise.
+   */
+  announceStreak(): string | null {
+    const killsBefore = this._announcedStreakKills;
+    this._announcedStreakKills = null;
+
+    const name = KillStreaks.nameOf(this.streak_kills);
+
+    if (killsBefore === null || name === null) {
+      return null;
+    }
+
+    this.dispatchEvent(clientEvent.KILL_STREAK, this.streak_kills, this.streak_bonus, this.streak_ending_time);
+
+    return KillStreaks.becameBig(killsBefore, this.streak_kills) ? name : null;
   }
 
   updateMoney(difference = 0): void {
