@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { ClientEdict as ClientEdictClass } from '../../../../engine/client/ClientEntities.ts';
+import { Action, KeyBindItem } from '../../../../engine/client/menu/MenuItem.ts';
 import { BaseModel } from '../../../../engine/common/model/BaseModel.ts';
 import Vector from '../../../../shared/Vector.ts';
 import type { ClientEdict, ViewInput, ViewResult } from '../../../../shared/GameInterfaces.ts';
-import { asClientEngineAPI, captureRegisteredPages, createMockClientEngine, type MockTexture } from '../../../id1/test/client/fixtures.ts';
+import { asClientEngineAPI, captureRegisteredPages, createMockClientEngine } from '../../../id1/test/client/fixtures.ts';
 import { createClientdata } from './fixtures.ts';
 
 await import('../../../id1/GameAPI.ts');
@@ -14,15 +15,6 @@ const { clientEvent, clientEventName, items } = await import('../../Defs.ts');
 const clientApiModule = await import('../../client/ClientAPI.ts');
 
 const { ClientGameAPI } = clientApiModule;
-
-/**
- * The loading screen the game loaded, which the mock engine makes as a {@link MockTexture}.
- * @returns The texture, or null when there is none.
- */
-function loadingScreen(): MockTexture | null {
-  // The mock engine's LoadPic* makes MockTextures where the real one makes GLTextures.
-  return ClientGameAPI.loadingScreen as unknown as MockTexture | null;
-}
 
 /**
  * @param engine The mock engine.
@@ -113,14 +105,11 @@ void describe('Hellwave client API', () => {
     assert.equal(flashes.length, 1);
   });
 
-  void test('loads and frees the loading screen while applying bloom defaults', async () => {
+  void test('applies its bloom defaults', () => {
     const engine = createMockClientEngine();
 
     ClientGameAPI.Init(asClientEngineAPI(engine));
-    await Promise.resolve();
 
-    assert.equal(loadingScreen()?.name, 'gfx/loadingscreen.png');
-    assert.equal(loadingScreen()?.lockedTextureMode, 'GL_LINEAR');
     assert.deepEqual(engine.cvarSets, [
       ['r_bloom', true],
       ['r_bloom_downsample', 8],
@@ -129,12 +118,38 @@ void describe('Hellwave client API', () => {
       ['r_bloom_specular_strength', 0.33],
       ['r_bloom_strength', 1],
     ]);
+  });
 
-    const loaded = loadingScreen();
-    ClientGameAPI.Shutdown(asClientEngineAPI(engine));
+  void test('puts its own keys back with "Reset to defaults", which Quake\'s default.cfg alone would remove', () => {
+    const engine = createMockClientEngine();
+    const pages = captureRegisteredPages(engine);
 
-    assert.equal(loaded?.freed, true);
-    assert.equal(ClientGameAPI.loadingScreen, null);
+    ClientGameAPI.Init(asClientEngineAPI(engine));
+
+    const reset = pages.get('options')!.items.find((item) => item.label === 'Reset to defaults');
+    assert.ok(reset instanceof Action);
+    void reset.action();
+
+    assert.equal(engine.appendedConsoleText.join(''), 'exec default.cfg\nexec client.cfg\n');
+  });
+
+  void test('offers its own commands on the keys page, all of them above the Back button', () => {
+    const engine = createMockClientEngine();
+    const pages = captureRegisteredPages(engine);
+
+    ClientGameAPI.Init(asClientEngineAPI(engine));
+
+    const rows = pages.get('keys')!.items.filter((item) => item instanceof KeyBindItem);
+    const commands = rows.map((row) => row.command);
+
+    for (const command of ['+hw_turret', 'hw_buymenu', 'impulse 20', 'impulse 12', 'impulse 10', 'invite', '+attack', '+forward']) {
+      assert.ok(commands.includes(command), command);
+    }
+
+    assert.equal(new Set(commands).size, commands.length);
+    // rows of 8 units from 48 on, the Back button is at 224; the key of a row starts 14 characters after its label
+    assert.ok(48 + rows.length * 8 <= 216);
+    assert.deepEqual(rows.filter((row) => row.label.length > 14).map((row) => row.label), []);
   });
 
   void test('gives a fresh player a randomized name instead of the shared "player" default', () => {
@@ -205,7 +220,7 @@ void describe('Hellwave client API', () => {
     // subclass's own static Init (registering `hw_buymenu`) never ran in production even though
     // it worked fine when tests invoked `HellwaveHUD.Init` directly.
     ClientGameAPI.Init(asClientEngineAPI(engine));
-    await Promise.resolve(); // flush the loading-screen load Init kicks off
+    await Promise.resolve(); // flush the loads Init kicks off
 
     assert.equal(engine.commands.has('hw_buymenu'), true);
 
