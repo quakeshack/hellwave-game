@@ -43,6 +43,10 @@ export function orderHuntAfterSpawn(monster: BaseMonster): void {
 // MDL's frames in the MDL's order, so id1's frame-driven animation code drives them unchanged. Heads and gibs stay MDL. The spawn
 // (tarbaby) stays MDL as well: its animation is shape keys, which IQM cannot store.
 
+/**
+ * QUAKED monster_dog (1 0 0) (-32 -32 -24) (32 32 64) Ambush
+ * Rottweiler, bites and leaps.
+ */
 @serializableObject
 export class HellwaveDogMonsterEntity extends DogMonsterEntity {
   static override _modelDefault = 'progs/dog.iqm';

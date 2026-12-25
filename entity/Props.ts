@@ -6,7 +6,7 @@ import { effect, moveType, solid } from '../Defs.ts';
 
 /**
  * QUAKED func_wall (0 .5 .8) ?
- * This is just a solid wall if not inhibitted.
+ * This is just a solid wall if not inhibited.
  * Brings additional show/hide functionality.
  */
 @serializableObject

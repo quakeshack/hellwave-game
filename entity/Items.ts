@@ -7,6 +7,12 @@ import { serializableObject, serializable } from '../../id1/helper/MiscHelpers.t
 import { formatMoney, solid } from '../Defs.ts';
 import { phases } from '../Phases.ts';
 
+/**
+ * QUAKED item_backpack (0 .5 .8) (-16 -16 0) (16 16 32)
+ * Can contain ammo and money.
+ * "money" in Q
+ * "ammo_shells", "ammo_nails", "ammo_rockets", "ammo_cells"
+ */
 @serializableObject
 export class HellwaveBackpackEntity extends Id1BackpackEntity {
   @serializable money = 0;
