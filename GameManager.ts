@@ -270,6 +270,7 @@ export default class GameManager {
 
       if (attacker instanceof HellwavePlayer && attacker !== player) {
         attacker.updateMoney(-500);
+        attacker.endStreak();
       }
     });
 
@@ -280,7 +281,7 @@ export default class GameManager {
       }
 
       if (attacker instanceof HellwavePlayer) {
-        attacker.updateMoney(100);
+        attacker.rewardMonsterKill();
         attacker.frags++;
 
         this.dropGoodie(monster, attacker);
@@ -581,7 +582,35 @@ export default class GameManager {
   }
 
   startFrame(): void {
+    this.announceKillStreaks();
     this.assessGameState();
+  }
+
+  /**
+   * Announces the streaks that grew since the last frame: to the player, and the big ones to the rest of the squad.
+   */
+  protected announceKillStreaks(): void {
+    for (const clientEdict of this.engine.IterateClients()) {
+      const player = clientEdict.entity as HellwavePlayer;
+      const bigStreak = player.announceStreak();
+
+      if (bigStreak !== null) {
+        this.tellTeammates(player, `${player.netname}: ${bigStreak}!`);
+      }
+    }
+  }
+
+  /**
+   * Shows a line in the message area of everyone but the player it is about.
+   */
+  protected tellTeammates(player: HellwavePlayer, message: string): void {
+    for (const clientEdict of this.engine.IterateClients()) {
+      const teammate = clientEdict.entity as HellwavePlayer;
+
+      if (teammate !== player) {
+        teammate.dispatchEvent(clientEvent.HUD_MESSAGE, message, new Vector(1.0, 1.0, 1.0), 3.0);
+      }
+    }
   }
 
   protected showNavigationBuyzoneHint(): void {

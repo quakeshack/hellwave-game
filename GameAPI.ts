@@ -40,6 +40,7 @@ interface HellwaveCvarMap extends Record<keyof typeof id1ServerGameAPI._cvars, C
   maxplayers: Cvar | null;
   quiettime: Cvar | null;
   normaltime: Cvar | null;
+  streaktime: Cvar | null;
   maxmonstersalive: Cvar | null;
   turrets: Cvar | null;
   debug_spawnpoints: Cvar | null;
@@ -101,6 +102,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     maxplayers: null,
     quiettime: null,
     normaltime: null,
+    streaktime: null,
     maxmonstersalive: null,
     turrets: null,
     debug_spawnpoints: null,
@@ -134,6 +136,12 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
   get normaltime(): number {
     const normaltime = HellwaveServerGameAPI._cvars.normaltime;
     return normaltime?.value ?? 0;
+  }
+
+  /** @returns The most seconds between two kills of a streak, 0 when streaks are off. */
+  get streaktime(): number {
+    const streaktime = HellwaveServerGameAPI._cvars.streaktime;
+    return streaktime?.value ?? 0;
   }
 
   get maxmonstersalive(): number {
@@ -220,6 +228,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     this._cvars.maxplayers = serverEngineAPI.RegisterCvar('hw_maxplayers', '4', cvarFlags.ARCHIVE, 'Player slot count for the next hosted game, applied via the "maxplayers" command before the map starts. Must not exceed the selected map\'s own player capacity.');
     this._cvars.quiettime = serverEngineAPI.RegisterCvar('hw_quiet_time', '90', cvarFlags.ARCHIVE, 'Duration of quiet phase in seconds. During quiet phase players can buy items. Set to 0 to skip the quiet phase.', { min: 0, max: 120 });
     this._cvars.normaltime = serverEngineAPI.RegisterCvar('hw_normal_time', '90', 0, 'How many seconds of normal phase before action phase. Set to 0 to disable normal phase.');
+    this._cvars.streaktime = serverEngineAPI.RegisterCvar('hw_streak_time', '3', cvarFlags.SERVER, 'Kills with at most this many seconds between them form a streak, in which every further kill pays more. 0 turns streaks off.', { min: 0, max: 10 });
     this._cvars.maxmonstersalive = serverEngineAPI.RegisterCvar('hw_monsters_alive', '20', 0, 'Maximum number of monsters alive at a time per player. 0 = no limit.');
     this._cvars.turrets = serverEngineAPI.RegisterCvar('hw_turrets', '2', cvarFlags.SERVER, 'How many turrets each player can have at a time. 0 turns turrets off. Turrets that stand already stay when it is lowered.', { min: 0, max: 8, integer: true });
     this._cvars.debug_spawnpoints = serverEngineAPI.RegisterCvar('hw_debug_spawnpoints', '0', cvarFlags.CHEAT, 'If set to 1, spawn points will be visualized with debug markers.');
