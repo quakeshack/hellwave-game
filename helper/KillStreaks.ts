@@ -13,7 +13,14 @@ export default class KillStreaks {
   /** The most a single kill pays on top of `KILL_REWARD`. */
   static readonly BONUS_LIMIT = 100;
 
-  /** The names from 2 kills on, one for each clip of the announcer. The last one stays for everything above. */
+  /** The first number of kills with a name, and the last one with a name of its own. The announcer has a clip for each from one to the other. */
+  static readonly FIRST_STEP = 2;
+  static readonly LAST_STEP = 11;
+
+  /** After `LAST_STEP` its clip is played again every so many kills. */
+  static readonly #CALL_INTERVAL = 10;
+
+  /** The names from `FIRST_STEP` to `LAST_STEP`. The last one stays for everything above. */
   static readonly #NAMES: readonly string[] = [
     'Double Kill',
     'Triple Kill',
@@ -43,11 +50,34 @@ export default class KillStreaks {
    * @returns What the streak is called, `null` for a single kill, which is none.
    */
   static nameOf(kills: number): string | null {
-    if (kills < 2) {
+    if (kills < KillStreaks.FIRST_STEP) {
       return null;
     }
 
-    return KillStreaks.#NAMES[Math.min(kills - 2, KillStreaks.#NAMES.length - 1)];
+    return KillStreaks.#NAMES[Math.min(kills, KillStreaks.LAST_STEP) - KillStreaks.FIRST_STEP];
+  }
+
+  /**
+   * What the announcer calls when a streak has grown: the step it is at now, and above `LAST_STEP` that one again at 21, 31 and so on.
+   * @param killsBefore The kills of the streak at the last call, 0 for a new one.
+   * @param kills The kills of the streak now.
+   * @returns The step from `FIRST_STEP` to `LAST_STEP`, `null` when there is nothing to call.
+   */
+  static getCall(killsBefore: number, kills: number): number | null {
+    if (kills < KillStreaks.FIRST_STEP || kills <= killsBefore) {
+      return null;
+    }
+
+    if (kills < KillStreaks.LAST_STEP) {
+      return kills;
+    }
+
+    return KillStreaks.#countLastSteps(kills) > KillStreaks.#countLastSteps(killsBefore) ? KillStreaks.LAST_STEP : null;
+  }
+
+  /** @returns How often a streak has reached 11, 21, 31 and so on. */
+  static #countLastSteps(kills: number): number {
+    return Math.max(0, Math.floor((kills - KillStreaks.LAST_STEP) / KillStreaks.#CALL_INTERVAL) + 1);
   }
 
   /**

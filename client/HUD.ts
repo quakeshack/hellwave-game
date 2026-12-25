@@ -5,11 +5,13 @@ import Q from '../../../shared/Q.ts';
 import Vector from '../../../shared/Vector.ts';
 
 import { MessageBag, Q1HUD } from '../../id1/client/HUD.ts';
-import { clientEvent, clientEventName, colors, formatMoney } from '../Defs.ts';
+import { clientEvent, clientEventName, colors, formatMoney, intermissionMode } from '../Defs.ts';
 import type { BuyMenuAvailabilityContext, BuyMenuItemId } from '../entity/Player.ts';
+import KillStreaks from '../helper/KillStreaks.ts';
 import { phaseLabels, phases } from '../Phases.ts';
 
 import type { ClientGameAPI } from './ClientAPI.ts';
+import KillStreakDisplay from './KillStreakDisplay.ts';
 import HellwaveBuyMenu from './menu/BuyMenu.ts';
 import { HellwaveStatsInfo } from './Sync.ts';
 import { clientEvents } from '../Events.ts';
@@ -66,6 +68,8 @@ export default class HellwaveHUD extends Q1HUD {
   // Assigned in `_subscribeToEvents()`, which the base class's `init()` always calls before
   // anything else on this instance can run.
   #buyMenu!: HellwaveBuyMenu;
+
+  readonly #killStreak: KillStreakDisplay = new KillStreakDisplay(this.engine);
 
   override shutdown(): void {
     super.shutdown();
@@ -160,6 +164,10 @@ export default class HellwaveHUD extends Q1HUD {
     clientEvents(this.engine).subscribe(clientEventName(clientEvent.BUY_MESSAGE), (message: string, boughtItemId: BuyMenuItemId | null): void => {
       this.#buyMenu.handleAnswer(message, boughtItemId);
     });
+
+    clientEvents(this.engine).subscribe(clientEventName(clientEvent.KILL_STREAK), (kills: number, bonus: number, endingTime: number): void => {
+      this.#killStreak.update(kills, bonus, endingTime);
+    });
   }
 
   protected override _drawStatusBar(): void {
@@ -174,6 +182,16 @@ export default class HellwaveHUD extends Q1HUD {
     super._drawStatusBar();
   }
 
+  override startFrame(): void {
+    super.startFrame();
+
+    const call = this.#killStreak.takeCall();
+
+    if (call !== null) {
+      this.game.sfx.streak[call - KillStreaks.FIRST_STEP]?.play();
+    }
+  }
+
   override draw(): void {
     super.draw();
 
@@ -184,8 +202,20 @@ export default class HellwaveHUD extends Q1HUD {
       this.#drawBuyzonePrompt();
     }
 
+    if (this.#isKillStreakVisible()) {
+      this.#killStreak.draw();
+    }
+
     this.#buyMenu.tick(this.engine.Time.game);
     this.#drawPlayerNames();
+  }
+
+  /** @returns False when the player is out of the fight, or something else is in the middle of the screen. */
+  #isKillStreakVisible(): boolean {
+    const { health, spectating } = this.game.clientdata;
+
+    return health > 0 && !spectating && !this._showScoreboard && !this.engine.Menu.IsOpen()
+      && this.engine.Session.intermission === intermissionMode.NONE;
   }
 
   #drawPlayerNames(): void {

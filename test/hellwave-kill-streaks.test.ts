@@ -12,6 +12,7 @@ const { default: BaseMonster } = await import('../../id1/entity/monster/BaseMons
 const { clientEvent } = await import('../Defs.ts');
 const { default: GameManager } = await import('../GameManager.ts');
 const { default: HellwavePlayer } = await import('../entity/Player.ts');
+const { TurretEntity } = await import('../entity/Turret.ts');
 
 type Player = InstanceType<typeof HellwavePlayer>;
 
@@ -74,11 +75,11 @@ function createFight(names: readonly string[] = ['Ranger'], streaktime = 3) {
     game,
 
     /** Kills monsters at the current time, all of them within one server frame. */
-    kill: (player: Player, count = 1): void => {
+    kill: (attacker: Player | InstanceType<typeof TurretEntity>, count = 1): void => {
       for (let i = 0; i < count; i++) {
         const monster = Object.assign(Object.create(BaseMonster.prototype) as InstanceType<typeof BaseMonster>, { _scheduleThink() {} });
 
-        eventBus.publish('game.monster.killed', monster, player);
+        eventBus.publish('game.monster.killed', monster, attacker);
       }
     },
 
@@ -171,6 +172,17 @@ void describe('the money of a streak', () => {
       assert.equal(fighter.player.money, 300);
       assert.deepEqual(received(fighter, clientEvent.KILL_STREAK), []);
     }
+  });
+
+  void test('a kill of the turret of a player is not part of the streak', () => {
+    const { fighters: [{ player }], kill } = createFight();
+    const turret = Object.assign(Object.create(TurretEntity.prototype) as InstanceType<typeof TurretEntity>, { builder: player });
+
+    kill(player, 2);
+    kill(turret, 3);
+
+    assert.equal(player.money, 210);
+    assert.equal(player.streak_kills, 2);
   });
 
   void test('killing a teammate ends the streak', () => {

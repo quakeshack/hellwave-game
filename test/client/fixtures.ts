@@ -5,7 +5,7 @@ export type HellwaveClientdata = ClientGameAPI['clientdata'];
 
 /** The game a Hellwave HUD is built around, typed as the client game API with the sounds a test inspects. */
 export type HellwaveGameStub = ClientGameAPI & {
-  readonly sfx: { readonly phase: { readonly quiet: MockSound[]; readonly normal: MockSound[] } };
+  readonly sfx: { readonly phase: { readonly quiet: MockSound[]; readonly normal: MockSound[] }; readonly streak: MockSound[] };
 };
 
 /**
@@ -55,6 +55,7 @@ export function createHellwaveGame(engine: MockClientEngine, overrides: { client
         quiet: [createMockSound('phase/quiet.mp3')],
         normal: [createMockSound('phase/normal-1.mp3')],
       },
+      streak: Array.from({ length: 10 }, (_, i) => createMockSound(`streak/kill-${i + 2}.mp3`)),
     },
     ...overrides,
   } as unknown as HellwaveGameStub;
