@@ -19,6 +19,31 @@ The menu is a grid of nine cards. Buy with the keys `1` to `9`, a click, or the 
 
 What is sold, what it costs and what you get is in `buyMenuItems` in [entity/Player.ts](entity/Player.ts), where a card also gets its model from. The pages of the menu are in [client/menu](client/menu).
 
+## Kill streaks
+
+A kill pays Q100. Kills with at most three seconds between one and the next form a streak, and each of them pays Q10 more than the one before, up to Q200 from the eleventh on. An announcer calls every step, and below the crosshair you see the streak, what it has brought on top, and the time left for the next kill.
+
+| Kills | Name | A kill pays |
+| - | - | - |
+| 1 | | Q100 |
+| 2 | Double Kill | Q110 |
+| 3 | Triple Kill | Q120 |
+| 4 | Quadra Kill | Q130 |
+| 5 | Pentamerous | Q140 |
+| 6 | Semestral | Q150 |
+| 7 | Septenary | Q160 |
+| 8 | Octarchy | Q170 |
+| 9 | Novenary | Q180 |
+| 10 | Decennial | Q190 |
+| 11 and more | Massacre | Q200 |
+
+- **What counts:** the last hit, by hand. A turret's kill neither starts nor continues a streak, and neither does a monster that dies in lava.
+- **What ends it:** three seconds without a kill, or killing a teammate. The money is yours with each kill, also when you die.
+- **The others** read about it at 8 kills and at 11.
+- The time is "Streak Seconds" on the New Game page, or `hw_streak_time` in the server's console: 0 to 10 seconds, 0 turns streaks off.
+
+The rules are in [helper/KillStreaks.ts](helper/KillStreaks.ts).
+
 ## Turrets
 
 A turret shoots nails at the nearest monster it can see. Hold `x` (`+hw_turret`) to see where it would stand, and let go to build it there, at any time, also in the middle of a wave. It costs Q5000 and needs three seconds before it shoots.

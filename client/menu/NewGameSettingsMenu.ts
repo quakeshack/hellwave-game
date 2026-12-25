@@ -24,7 +24,7 @@ const FIELDS_COLUMN_WIDTH = 116 + 32;
 
 /**
  * The per-map settings screen picking a card leads to ('hellwave_newgame_settings'): rounds
- * count, max players, quiet time, and public/private, then Start.
+ * count, max players, quiet time, streak time, and public/private, then Start.
  */
 export default class NewGameSettingsMenu {
   /**
@@ -52,7 +52,7 @@ export default class NewGameSettingsMenu {
   }
 
   /**
-   * Registers 'hellwave_newgame_settings'. `hw_rounds`/`hw_maxplayers`/`hw_quiet_time`/`sv_public`
+   * Registers 'hellwave_newgame_settings'. `hw_rounds`/`hw_maxplayers`/`hw_quiet_time`/`hw_streak_time`/`sv_public`
    * are read on `onEnter` and only committed (via `SetCvar`) if actually changed, same
    * load-then-commit shape as the profile page -- deliberately *not* a cvar-bound
    * `Slider`/`Toggle`, since those read/write the real engine `Cvar` registry directly rather than
@@ -60,7 +60,7 @@ export default class NewGameSettingsMenu {
    * `engineAPI.GetCvar`/`SetCvar` mocks, not the real registry). `NumberInput` (rather than
    * `ColorPicker`, used for the same "closure-backed numeric field" shape before it existed) clamps
    * at the range `hw_rounds` and `hw_quiet_time` declare, copied on `onEnter` and never below
-   * `ROUNDS_MENU_MIN`/`QUIET_TIME_MENU_MIN` (and, for Max Players,
+   * `ROUNDS_MENU_MIN`/`QUIET_TIME_MENU_MIN` (the whole range of `hw_streak_time`, whose 0 turns the streaks off; and, for Max Players,
    * at `MAX_PLAYERS_MIN`/the selected map's own capacity) instead of wrapping, and draws the value
    * itself instead of it being baked into the label string. `hw_maxplayers` itself is only consumed downstream by
    * `StartGameHandler.startMultiplayerGame` (`ClientAPI.ts`), which reads it to build the
@@ -69,8 +69,8 @@ export default class NewGameSettingsMenu {
    * mode, so "New Game" hosts a (possibly solo) multiplayer/coop session either way. Start is
    * styled like the main menu's sidebar items (header font, hover-color focus feedback) and
    * pinned to the bottom-right corner rather than stacked in the Rounds/Max Players/Quiet
-   * Time/Private Game fields column, so it needs its own custom layout instead of a single stock
-   * `VerticalLayout` for all five items.
+   * Time/Streak Time/Private Game fields column, so it needs its own custom layout instead of a single stock
+   * `VerticalLayout` for all six items.
    * @returns `[startAction]`, so `Menu.ts` can attach the header font to it once it finishes
    * loading.
    */
@@ -90,8 +90,11 @@ export default class NewGameSettingsMenu {
     let oldMaxPlayersCount = MAX_PLAYERS_MIN;
     let quietTimeCount = 0;
     let oldQuietTimeCount = 0;
+    let streakTimeCount = 0;
+    let oldStreakTimeCount = 0;
 
-    // Rounds and Quiet Time take `min`/`max` from their variables every onEnter, `min` no lower than the menu's own.
+    // Rounds, Quiet Time and Streak Time take `min`/`max` from their variables every onEnter, the first two with a `min`
+    // no lower than the menu's own.
     const roundsInput = new NumberInput({
       label: 'Rounds',
       getValue: () => roundsCount,
@@ -114,6 +117,12 @@ export default class NewGameSettingsMenu {
       setValue: (value) => { quietTimeCount = value; },
     });
 
+    const streakTimeInput = new NumberInput({
+      label: 'Streak Seconds',
+      getValue: () => streakTimeCount,
+      setValue: (value) => { streakTimeCount = value; },
+    });
+
     const privateToggle = new Toggle({
       label: 'Private Game',
       getValue: () => (isPrivateGame ? 1 : 0),
@@ -124,30 +133,34 @@ export default class NewGameSettingsMenu {
 
     const startAction = new Action({ label: 'Start!', heightOverride: HEADER_FONT_GLYPH_HEIGHT });
 
-    // Rounds/Max Players/Quiet Time/Private Game keep the stock two-column field layout (reused
-    // directly, sliced to just those four items); Start is measured (once the header font has
-    // loaded) and right-aligned separately below instead of being a fifth stacked field -- see
+    // Rounds/Max Players/Quiet Time/Streak Time/Private Game keep the stock two-column field layout (reused
+    // directly, sliced to just those five items); Start is measured (once the header font has
+    // loaded) and right-aligned separately below instead of being a sixth stacked field -- see
     // MenuCommon.buildTrailingActionLayout.
     const fieldsLayout = new VerticalLayout({ startY: 170, spacing: 12, labelX: fieldsLabelX, cursorX: fieldsLabelX - 12 });
-    const settingsLayout = MenuCommon.buildTrailingActionLayout(fieldsLayout, 4, viewport);
+    const settingsLayout = MenuCommon.buildTrailingActionLayout(fieldsLayout, 5, viewport);
 
     const settingsPage = new MenuPageClass({
       title: 'New Game',
       layout: settingsLayout,
-      items: [roundsInput, maxPlayersInput, quietTimeInput, privateToggle, startAction],
+      items: [roundsInput, maxPlayersInput, quietTimeInput, streakTimeInput, privateToggle, startAction],
       onEscape: () => { Menu.Pop(); },
       onEnter: () => {
-        // The game registers both at boot in every realm (the page gets the worker's through its cvar mirror), each
+        // The game registers all three at boot in every realm (the page gets the worker's through its cvar mirror), each
         // with its range.
         const rounds = engineAPI.GetCvar('hw_rounds')!;
         const quietTime = engineAPI.GetCvar('hw_quiet_time')!;
+        const streakTime = engineAPI.GetCvar('hw_streak_time')!;
 
         roundsInput.min = Math.max(rounds.min!, ROUNDS_MENU_MIN);
         roundsInput.max = rounds.max!;
         quietTimeInput.min = Math.max(quietTime.min!, QUIET_TIME_MENU_MIN);
         quietTimeInput.max = quietTime.max!;
+        streakTimeInput.min = streakTime.min!;
+        streakTimeInput.max = streakTime.max!;
         roundsCount = oldRoundsCount = NewGameSettingsMenu.#nextGameValue(rounds);
         quietTimeCount = oldQuietTimeCount = NewGameSettingsMenu.#nextGameValue(quietTime);
+        streakTimeCount = oldStreakTimeCount = NewGameSettingsMenu.#nextGameValue(streakTime);
         isPrivateGame = oldIsPrivateGame = (engineAPI.GetCvar('sv_public')?.value ?? 1) === 0;
 
         const mapMaxPlayers = Math.max(MAX_PLAYERS_MIN, NewGameMenu.getSelectedMapMaxPlayers());
@@ -189,6 +202,10 @@ export default class NewGameSettingsMenu {
 
       if (quietTimeCount !== oldQuietTimeCount) {
         engineAPI.SetCvar('hw_quiet_time', String(quietTimeCount));
+      }
+
+      if (streakTimeCount !== oldStreakTimeCount) {
+        engineAPI.SetCvar('hw_streak_time', String(streakTimeCount));
       }
 
       const profileName = engineAPI.GetCvar('_cl_name')?.string ?? '';

@@ -7,6 +7,7 @@ import { ClientGameAPI as Id1ClientGameAPI, type Id1Clientdata } from '../../id1
 import type { Id1MenuOptions } from '../../id1/client/Menu.ts';
 import { clientEvent, clientEventName, turretPreview } from '../Defs.ts';
 import { ServerGameAPI } from '../GameAPI.ts';
+import KillStreaks from '../helper/KillStreaks.ts';
 import { MAP_CATALOG } from './MapCatalog.ts';
 
 import { FirstPersonMuzzleFlash } from './entity/FirstPersonMuzzleFlash.ts';
@@ -34,6 +35,8 @@ interface HellwavePhaseSfx {
 
 interface HellwaveClientSfx {
   phase: HellwavePhaseSfx;
+  /** The calls of the kill streaks, the one for `KillStreaks.FIRST_STEP` kills first. */
+  streak: SFX[];
 }
 
 /** The most a hit lifts the view in Hellwave's own first-person view, in degrees. */
@@ -110,6 +113,7 @@ export class ClientGameAPI extends Id1ClientGameAPI {
       quiet: [],
       normal: [],
     },
+    streak: [],
   };
 
   static loadingScreen: GLTexture | null = null;
@@ -227,6 +231,10 @@ export class ClientGameAPI extends Id1ClientGameAPI {
     this.sfx.phase.quiet.push(this.engine.LoadSound('phase/quiet.mp3'));
     this.sfx.phase.normal.push(this.engine.LoadSound('phase/normal-1.mp3'));
     this.sfx.phase.normal.push(this.engine.LoadSound('phase/normal-2.mp3'));
+
+    for (let kills = KillStreaks.FIRST_STEP; kills <= KillStreaks.LAST_STEP; kills++) {
+      this.sfx.streak.push(this.engine.LoadSound(`streak/kill-${kills}.mp3`));
+    }
   }
 
   static override Init(engineAPI: ClientEngineAPI): void {
