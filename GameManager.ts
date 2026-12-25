@@ -25,6 +25,7 @@ import HellwavePlayer from './entity/Player.ts';
 import { BuyZoneEntity } from './entity/Zones.ts';
 import { phases, type HellwavePhase } from './Phases.ts';
 import { HellwaveBossMonsterSpawnMarker } from './entity/BossMonsters.ts';
+import { TurretEntity } from './entity/Turret.ts';
 import { HellwaveZombieMonsterEntity, orderHuntAfterSpawn } from './entity/Monsters.ts';
 import TarbabyMonsterEntity from '../id1/entity/monster/Tarbaby.ts';
 import DemonMonster from '../id1/entity/monster/Demon.ts';
@@ -284,6 +285,14 @@ export default class GameManager {
         attacker.frags++;
 
         this.dropGoodie(monster, attacker);
+      } else if (attacker instanceof TurretEntity && attacker.builder !== null) {
+        // no money for the kill: a turret earns with the damage it deals (`TurretEntity.earn`)
+        const { builder } = attacker;
+        builder.frags++;
+
+        if (builder.health > 0 && !builder.spectating) {
+          this.dropGoodie(monster, builder);
+        }
       }
 
       monster._scheduleThink(this.game.time + Math.random() * 10.0 + 5.0, function (this: BaseMonster): void {

@@ -7,6 +7,7 @@ export {
   effect,
   flags,
   hull,
+  intermissionMode,
   modelFlags,
   moveType,
   solid,
@@ -48,6 +49,40 @@ export const clientEvent = Object.freeze({
   /** the player's kill streak grew, args: kills (number), bonus of the whole streak so far (number), ending time (game time, number) */
   KILL_STREAK: 205,
 });
+
+/** Builds a turret, or sells the player's own one when the player aims at it. For binds without a preview. */
+export const TURRET_IMPULSE = 21;
+
+/** The command the client sends for the turret key. A `turretOrder` follows, and for some of them a pose (`poseToArguments`). */
+export const TURRET_COMMAND = 'turret';
+
+/** What the client wants with the turret key. */
+export enum turretOrder {
+  /** the key is held: the server says ten times a second what letting go would do (`turret_preview` in the clientdata) */
+  preview = 'preview',
+  /** the key was let go without doing anything */
+  stop = 'stop',
+  /** builds a turret, with a pose; ends the preview too, as the next two do */
+  build = 'build',
+  /** sells the player's own turret, with a pose */
+  sell = 'sell',
+  /** builds or sells, whichever it is, with a pose: the key was let go before the server had said which */
+  use = 'use',
+}
+
+/** What the turret key would do now, as the server sees it. Goes to the client as `turret_preview`. */
+export enum turretPreview {
+  /** no preview is running */
+  none = 0,
+  /** it builds */
+  free = 1,
+  /** it cannot build, `turret_preview_text` says why */
+  blocked = 2,
+  /** it sells the turret the player aims at */
+  sale = 3,
+  /** the player aims at a turret of their own that cannot be sold yet */
+  saleBlocked = 4,
+}
 
 /**
  * Format a balance using the Hellwave currency prefix.

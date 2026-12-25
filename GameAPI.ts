@@ -1,6 +1,7 @@
 import type { Cvar, ServerEdict, ServerEngineAPI } from '../../shared/GameInterfaces.ts';
 
 import { cvarFlags } from '../../shared/Defs.ts';
+import { TURRET_COMMAND } from './Defs.ts';
 import { entityClasses as id1EntityClasses, ServerGameAPI as id1ServerGameAPI } from '../id1/GameAPI.ts';
 import { featureFlags } from '../id1/featureFlags.ts';
 import type { EntityClass } from '../id1/entity/BaseEntity.ts';
@@ -23,7 +24,8 @@ import {
 } from './entity/Monsters.ts';
 import { HeldWeaponEntity } from './entity/HeldWeapons.ts';
 import HellwavePlayer from './entity/Player.ts';
-import { WallEntity } from './entity/Props.ts';
+import { SmokeEntity, WallEntity } from './entity/Props.ts';
+import { TurretEntity, TurretGunEntity, TurretSpike } from './entity/Turret.ts';
 import { HellwaveSuperspike, WeaponShotgun } from './entity/Weapons.ts';
 import { BuyZoneEntity, BuyZoneShuttersEntity, MonstersSpawnZoneEntity, PlayersSpawnZoneEntity } from './entity/Zones.ts';
 import { clientEdictHandlerClasses } from './client/entity/ClientEdictHandlers.ts';
@@ -40,6 +42,7 @@ interface HellwaveCvarMap extends Record<keyof typeof id1ServerGameAPI._cvars, C
   normaltime: Cvar | null;
   streaktime: Cvar | null;
   maxmonstersalive: Cvar | null;
+  turrets: Cvar | null;
   debug_spawnpoints: Cvar | null;
 }
 
@@ -59,11 +62,15 @@ const entityClasses = [
   HellwaveHealthItemEntity,
   HellwaveDogMonsterEntity,
   WallEntity,
+  SmokeEntity,
   BuyZoneEntity,
   BuyZoneShuttersEntity,
   MonstersSpawnZoneEntity,
   PlayersSpawnZoneEntity,
   HellwaveSuperspike,
+  TurretEntity,
+  TurretGunEntity,
+  TurretSpike,
   HellwaveZombieMonsterEntity,
   HellwaveSoldierMonsterEntity,
   HellwaveEnforcerMonsterEntity,
@@ -97,6 +104,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     normaltime: null,
     streaktime: null,
     maxmonstersalive: null,
+    turrets: null,
     debug_spawnpoints: null,
   };
 
@@ -139,6 +147,12 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
   get maxmonstersalive(): number {
     const maxmonstersalive = HellwaveServerGameAPI._cvars.maxmonstersalive;
     return maxmonstersalive?.value ?? 0;
+  }
+
+  /** @returns How many turrets a player may have at a time. */
+  get turretlimit(): number {
+    const turrets = HellwaveServerGameAPI._cvars.turrets;
+    return turrets?.value ?? 0;
   }
 
   get debug_spawnpoints(): number {
@@ -197,6 +211,13 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     this.manager.clientBeing(playerEntity);
   }
 
+  ClientCommand(clientEdict: ServerEdict, name: string, args: readonly string[]): boolean {
+    const playerEntity = clientEdict.entity as HellwavePlayer;
+    console.assert(playerEntity instanceof HellwavePlayer);
+
+    return name === TURRET_COMMAND && playerEntity.receiveTurretOrder(args);
+  }
+
   static override Init(serverEngineAPI: ServerEngineAPI): void {
     id1ServerGameAPI.Init(serverEngineAPI);
 
@@ -209,6 +230,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     this._cvars.normaltime = serverEngineAPI.RegisterCvar('hw_normal_time', '90', 0, 'How many seconds of normal phase before action phase. Set to 0 to disable normal phase.');
     this._cvars.streaktime = serverEngineAPI.RegisterCvar('hw_streak_time', '3', cvarFlags.SERVER, 'Kills with at most this many seconds between them form a streak, in which every further kill pays more. 0 turns streaks off.', { min: 0, max: 10 });
     this._cvars.maxmonstersalive = serverEngineAPI.RegisterCvar('hw_monsters_alive', '20', 0, 'Maximum number of monsters alive at a time per player. 0 = no limit.');
+    this._cvars.turrets = serverEngineAPI.RegisterCvar('hw_turrets', '2', cvarFlags.SERVER, 'How many turrets each player can have at a time. 0 turns turrets off. Turrets that stand already stay when it is lowered.', { min: 0, max: 8, integer: true });
     this._cvars.debug_spawnpoints = serverEngineAPI.RegisterCvar('hw_debug_spawnpoints', '0', cvarFlags.CHEAT, 'If set to 1, spawn points will be visualized with debug markers.');
   }
 

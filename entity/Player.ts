@@ -9,7 +9,9 @@ import { PlayerEntity } from '../../id1/entity/Player.ts';
 import { Backpack, type BackpackPickup, type WeaponConfigKey } from '../../id1/entity/Weapons.ts';
 import type BaseEntity from '../../id1/entity/BaseEntity.ts';
 
-import { channel, clientEvent, dead, flags, formatMoney, fromBuyImpulse, items, moveType, solid } from '../Defs.ts';
+import { channel, clientEvent, dead, flags, formatMoney, fromBuyImpulse, items, moveType, solid, TURRET_IMPULSE, turretOrder, turretPreview } from '../Defs.ts';
+import TurretConstruction from '../helper/TurretConstruction.ts';
+import { parsePose, type PlayerPose } from '../helper/TurretPlacement.ts';
 import { phases } from '../Phases.ts';
 import KillStreaks from '../helper/KillStreaks.ts';
 
@@ -178,6 +180,12 @@ export const buyMenuItems: Readonly<Record<BuyMenuItemId, BuyMenuItem>> = {
   },
 };
 
+/** Seconds between two lines of `showHint`. */
+const HINT_INTERVAL = 1.0;
+
+/** Seconds between two answers to a client that shows where a turret would go. */
+const TURRET_PREVIEW_INTERVAL = 0.1;
+
 @serializableObject
 export class HellwaveBackpack extends Backpack {
   @serializable money = 0;
@@ -218,6 +226,21 @@ export default class HellwavePlayer extends PlayerEntity {
   /** The last weapon that was not the axe: the gun the model keeps on the back. */
   @serializable protected _lastGun: WeaponConfigKey | 0 = 0;
 
+  /** What the turret key would do, for the client that shows it while the key is held. Not saved: no key is held after loading. */
+  turret_preview: turretPreview = turretPreview.none;
+
+  /** The line that goes with `turret_preview`: the price, what a sale pays, or why nothing can be built. */
+  turret_preview_text = '';
+
+  /** When `turret_preview` is worked out again, `null` while the key is not held. */
+  protected _nextTurretPreviewTime: number | null = null;
+
+  /** When `showHint` shows a line again. */
+  protected _nextHintTime = 0;
+
+  /** What the client asked for with the turret key and is not done yet, `null` for nothing. */
+  protected _turretRequest: { readonly order: turretOrder; readonly pose: PlayerPose } | null = null;
+
   static override _modelPlayer = 'progs/player.iqm';
 
   static override clientEntityFields = [
@@ -231,6 +254,8 @@ export default class HellwavePlayer extends PlayerEntity {
     ...PlayerEntity.clientdataFields,
     'buyzone',
     'spectating',
+    'turret_preview',
+    'turret_preview_text',
   ];
 
   static override _backpackLimits = {
@@ -430,6 +455,8 @@ export default class HellwavePlayer extends PlayerEntity {
   }
 
   override disconnected(): void {
+    TurretConstruction.abandonTurretsOf(this);
+
     this._heldGun?.remove();
     this._heldAxe?.remove();
     this._heldGun = null;
@@ -482,6 +509,104 @@ export default class HellwavePlayer extends PlayerEntity {
     }
 
     super._handleImpulseCommands();
+  }
+
+  /**
+   * Shows a line of text on the player's screen for a few seconds. Never use `BUY_MESSAGE` for something that is not the answer to
+   * a purchase: the purchase queue of the client counts those.
+   */
+  showMessage(message: string): void {
+    this.dispatchEvent(clientEvent.HUD_MESSAGE, message, new Vector(1.0, 1.0, 1.0), 3.0);
+  }
+
+  /**
+   * Shows a line about something the player does over and over, such as hitting a turret with the axe: at most one in a second.
+   */
+  showHint(message: string): void {
+    if (this.game.time < this._nextHintTime) {
+      return;
+    }
+
+    this._nextHintTime = this.game.time + HINT_INTERVAL;
+    this.showMessage(message);
+  }
+
+  /**
+   * The client says what the turret key wants (`TURRET_COMMAND`).
+   * @param args A `turretOrder`, and the pose for those that need one.
+   * @returns False when it makes no sense.
+   */
+  receiveTurretOrder([order, ...pose]: readonly string[]): boolean {
+    switch (order as turretOrder) {
+      case turretOrder.preview:
+        this._nextTurretPreviewTime = this.game.time;
+        return true;
+
+      case turretOrder.stop:
+        this._endTurretPreview();
+        return true;
+
+      case turretOrder.build:
+      case turretOrder.sell:
+      case turretOrder.use:
+        return this._requestTurret(order as turretOrder, parsePose(pose));
+
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * Keeps an order until the player has moved: it is read before the movement it was sent with.
+   * @returns False when there is no pose to it.
+   */
+  protected _requestTurret(order: turretOrder, pose: PlayerPose | null): boolean {
+    if (pose === null) {
+      return false;
+    }
+
+    this._endTurretPreview();
+    this._turretRequest = { order, pose };
+
+    return true;
+  }
+
+  protected _handleTurretRequest(): void {
+    if (this.impulse === TURRET_IMPULSE) {
+      this.impulse = 0;
+      this._requestTurret(turretOrder.use, TurretConstruction.poseOf(this));
+    }
+
+    const request = this._turretRequest;
+    this._turretRequest = null;
+
+    if (request !== null && this.game.intermission_running === 0) {
+      TurretConstruction.carryOut(this, request.order, request.pose);
+    }
+  }
+
+  /** Tells the client what the turret key would do, ten times a second while it is held. */
+  protected _updateTurretPreview(): void {
+    if (this._nextTurretPreviewTime === null || this.game.time < this._nextTurretPreviewTime) {
+      return;
+    }
+
+    if (this.game.intermission_running !== 0) {
+      this._endTurretPreview();
+      return;
+    }
+
+    const { preview, text } = TurretConstruction.foresee(this);
+
+    this._nextTurretPreviewTime = this.game.time + TURRET_PREVIEW_INTERVAL;
+    this.turret_preview = preview;
+    this.turret_preview_text = text;
+  }
+
+  protected _endTurretPreview(): void {
+    this._nextTurretPreviewTime = null;
+    this.turret_preview = turretPreview.none;
+    this.turret_preview_text = '';
   }
 
   protected override _weaponFrame(): void {
@@ -619,6 +744,10 @@ export default class HellwavePlayer extends PlayerEntity {
   }
 
   override playerPostThink(): void {
+    // Ahead of the weapons for the same reason as a purchase, and ahead of everything because the dead get an answer too.
+    this._handleTurretRequest();
+    this._updateTurretPreview();
+
     super.playerPostThink();
 
     this._syncHeldWeapons();
