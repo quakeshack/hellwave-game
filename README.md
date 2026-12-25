@@ -40,7 +40,7 @@ A kill pays Q100. Kills with at most three seconds between one and the next form
 - **What counts:** the last hit, by hand. A turret's kill neither starts nor continues a streak, and neither does a monster that dies in lava.
 - **What ends it:** three seconds without a kill, or killing a teammate. The money is yours with each kill, also when you die.
 - **The others** read about it at 8 kills and at 11.
-- The server changes the time with `hw_streak_time` (0 to 10 seconds, 0 turns streaks off).
+- The time is "Streak Seconds" on the New Game page, or `hw_streak_time` in the server's console: 0 to 10 seconds, 0 turns streaks off.
 
 The rules are in [helper/KillStreaks.ts](helper/KillStreaks.ts).
 

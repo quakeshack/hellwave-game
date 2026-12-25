@@ -10,11 +10,12 @@ await import('../../../../id1/GameAPI.ts');
 const { default: HellwaveMenu } = await import('../../../client/menu/Menu.ts');
 
 void describe('Hellwave new game settings', () => {
-  void test('onEnter loads the current rounds, max players, quiet time, and private-game state from cvars', () => {
+  void test('onEnter loads the current rounds, max players, quiet time, streak time, and private-game state from cvars', () => {
     const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
     engine.SetCvar('hw_rounds', '6');
     engine.SetCvar('hw_maxplayers', '3');
     engine.SetCvar('hw_quiet_time', '45');
+    engine.SetCvar('hw_streak_time', '5');
     engine.SetCvar('sv_public', '0'); // 0 = private
 
     pressItem(getNewGamePage(), 0); // hw_doom -- opens the settings screen
@@ -24,7 +25,8 @@ void describe('Hellwave new game settings', () => {
     assert.equal(itemAt(page, 1, NumberInput).getValue(), 3);
     assert.equal(itemAt(page, 1, NumberInput).max, 4); // hw_doom's own MapDetails.maxplayers cap
     assert.equal(itemAt(page, 2, NumberInput).getValue(), 45);
-    assert.equal(itemAt(page, 3, Toggle).getValue(), 1); // private toggle is "on"
+    assert.equal(itemAt(page, 3, NumberInput).getValue(), 5);
+    assert.equal(itemAt(page, 4, Toggle).getValue(), 1); // private toggle is "on"
   });
 
   void test('shows the rounds waiting for the next map, which is what the game started from here gets', () => {
@@ -49,17 +51,35 @@ void describe('Hellwave new game settings', () => {
     assert.equal(itemAt(page, 1, NumberInput).getValue(), 4);
   });
 
-  void test('Rounds and Quiet Time keep to the range their variables declare', () => {
+  void test('Rounds, Quiet Time and Streak Time keep to the range their variables declare', () => {
     const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
     // Not the game's ranges, so the fields can only have them from the variables.
     engine.RegisterCvar('hw_rounds', '5', 0, null, { min: 3, max: 7, integer: true });
     engine.RegisterCvar('hw_quiet_time', '50', 0, null, { min: 45, max: 75 });
+    engine.RegisterCvar('hw_streak_time', '4', 0, null, { min: 1, max: 8 });
 
     pressItem(getNewGamePage(), 0);
     const page = getNewGameSettingsPage();
 
     assert.deepEqual([itemAt(page, 0, NumberInput).min, itemAt(page, 0, NumberInput).max], [3, 7]);
     assert.deepEqual([itemAt(page, 2, NumberInput).min, itemAt(page, 2, NumberInput).max], [45, 75]);
+    assert.deepEqual([itemAt(page, 3, NumberInput).min, itemAt(page, 3, NumberInput).max], [1, 8]);
+  });
+
+  void test('Streak Time goes down to 0, which plays without kill streaks', () => {
+    const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
+
+    pressItem(getNewGamePage(), 0);
+    const page = getNewGameSettingsPage();
+    const streakTime = itemAt(page, 3, NumberInput);
+
+    for (let press = 0; press < 5; press++) {
+      streakTime.handleInput(K.LEFTARROW);
+    }
+
+    pressItem(page, -1); // Start
+
+    assert.deepEqual(engine.cvarSets.filter(([name]) => name === 'hw_streak_time'), [['hw_streak_time', '0']]);
   });
 
   void test('Rounds and Quiet Time offer no less than a real game, though the variables accept less', () => {
@@ -94,7 +114,7 @@ void describe('Hellwave new game settings', () => {
     assert.deepEqual(engine.appendedConsoleText, ['disconnect\n']);
   });
 
-  void test('Start commits rounds/max-players/quiet-time/private-game only when actually changed from what was loaded', () => {
+  void test('Start commits rounds/max-players/quiet-time/streak-time/private-game only when actually changed from what was loaded', () => {
     const { engine, getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
     engine.SetCvar('hw_rounds', '10');
     engine.SetCvar('hw_maxplayers', '4');
@@ -108,7 +128,8 @@ void describe('Hellwave new game settings', () => {
     itemAt(page, 0, NumberInput).setValue(5); // Rounds: 5
     itemAt(page, 1, NumberInput).setValue(2); // Max Players: 2
     itemAt(page, 2, NumberInput).setValue(60); // Quiet Time: 60
-    itemAt(page, 3, Toggle).setValue(1); // private
+    itemAt(page, 3, NumberInput).setValue(6); // Streak Time: 6
+    itemAt(page, 4, Toggle).setValue(1); // private
     pressItem(page, -1); // Start
 
     assert.deepEqual(engine.cvarSets, [
@@ -116,6 +137,7 @@ void describe('Hellwave new game settings', () => {
       ['sv_public', '0'],
       ['hw_maxplayers', '2'],
       ['hw_quiet_time', '60'],
+      ['hw_streak_time', '6'],
       ['hostname', "Christian's game"],
     ]);
   });
@@ -132,8 +154,8 @@ void describe('Hellwave new game settings', () => {
     pressItem(getNewGameSettingsPage(), -1); // Start, no changes made
 
     // hostname is committed unconditionally on every Start (see the dedicated tests below) --
-    // this test only cares that hw_rounds/hw_maxplayers/hw_quiet_time/sv_public are left alone
-    // when unchanged.
+    // this test only cares that hw_rounds/hw_maxplayers/hw_quiet_time/hw_streak_time/sv_public are
+    // left alone when unchanged.
     assert.deepEqual(engine.cvarSets.filter(([name]) => name !== 'hostname'), []);
   });
 
@@ -195,7 +217,7 @@ void describe('Hellwave new game settings', () => {
     assert.equal(itemAt(page, -1, Action).font?.charset, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
   });
 
-  void test('layout.hitTest resolves the Rounds/Max Players/Quiet Time/Private Game fields and the right-aligned Start button', async () => {
+  void test('layout.hitTest resolves the Rounds/Max Players/Quiet Time/Streak Time/Private Game fields and the right-aligned Start button', async () => {
     const { getNewGamePage, getNewGameSettingsPage } = createMainMenuRig(HellwaveMenu);
 
     pressItem(getNewGamePage(), 0);
@@ -208,9 +230,10 @@ void describe('Hellwave new game settings', () => {
     assert.equal(layoutOf(page).hitTest(page.items, 999, 174), 0); // Rounds field row (startY=170)
     assert.equal(layoutOf(page).hitTest(page.items, 999, 194), 1); // Max Players field row (170+20)
     assert.equal(layoutOf(page).hitTest(page.items, 999, 214), 2); // Quiet Time field row (170+40)
-    assert.equal(layoutOf(page).hitTest(page.items, 999, 234), 3); // Private Game field row (170+60)
+    assert.equal(layoutOf(page).hitTest(page.items, 999, 234), 3); // Streak Time field row (170+60)
+    assert.equal(layoutOf(page).hitTest(page.items, 999, 254), 4); // Private Game field row (170+80)
     // "Start!" is 6 chars * 14px (mock cellWidth) = 84px wide, right/bottom edges at (632, 352).
-    assert.equal(layoutOf(page).hitTest(page.items, 590, 344), 4); // Start, bottom-right corner
+    assert.equal(layoutOf(page).hitTest(page.items, 590, 344), 5); // Start, bottom-right corner
     assert.equal(layoutOf(page).hitTest(page.items, 500, 344), null); // left of Start's column
     assert.equal(layoutOf(page).hitTest(page.items, 590, 100), null); // above Start's row
   });
