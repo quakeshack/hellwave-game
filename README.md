@@ -38,7 +38,8 @@ The numbers are in `turretRules` in [entity/Turret.ts](entity/Turret.ts), and th
 
 ## For mappers
 
-Entities that Hellwave adds are described in a `QUAKED` comment above their class in [entity](entity).
+Entities that Hellwave adds are described in a `QUAKED` comment above their class in [entity](entity). Your map editor reads
+them from `entities.def` in the game data, which is made from these comments (`scripts/sync-entities-def.mts` of the engine).
 
 **`prop_smoke`** lets smoke rise from a point, the same as from a damaged turret. A trigger that targets it switches it off and on. It has no sound.
 

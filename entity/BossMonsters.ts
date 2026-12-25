@@ -14,8 +14,8 @@ export class HellwaveBossMonsterEntity extends BossMonster {
  * QUAKED info_boss_marker (0 0.5 0) (-4 -4 -4) (4 4 4)
  * This entity is used to mark the spawn point of the boss monster.
  *
- * "classname_boss" - the classname of the boss monster to spawn at this marker.
- * "use_after_spawn" - whether to trigger the boss monster's use function after spawning it.
+ * "classname_boss" - the classname of the boss monster to spawn at this marker, monster_boss by default.
+ * "use_after_spawn" - whether to trigger the boss monster's use function after spawning it, 1 (yes) by default.
  */
 @serializableObject
 export class HellwaveBossMonsterSpawnMarker extends InfoNotNullEntity {
