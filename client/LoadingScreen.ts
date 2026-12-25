@@ -29,6 +29,7 @@ export const KEY_CARDS: readonly KeyCard[] = [
   { command: keyCommands.previousWeapon, defaultKey: 'q', title: 'Previous weapon', hint: [] },
   { command: keyCommands.nextWeapon, defaultKey: 'e', title: 'Next weapon', hint: [] },
   { command: keyCommands.inviteFriends, defaultKey: 'F7', title: 'Invite friends', hint: ['Copies a link', 'to your game'] },
+  { command: keyCommands.talk, defaultKey: 'g', title: 'Talk', hint: ['Hold it while', 'you speak'] },
 ];
 
 /** The line above the cards: how to get around and shoot, for those who are new to it. */
@@ -70,14 +71,14 @@ const BASIC_GROUP_GAP = 32;
 
 const COLUMNS = 3;
 const CARD_WIDTH = 188;
-const CARD_HEIGHT = 64;
+const CARD_HEIGHT = 44;
 const CARD_GAP = 8;
 const GRID_WIDTH = COLUMNS * CARD_WIDTH + (COLUMNS - 1) * CARD_GAP;
 const GRID_X = (VIEWPORT_WIDTH - GRID_WIDTH) / 2;
-const GRID_Y = 100;
+const GRID_Y = 98;
 
 const KEY_WIDTH = 44;
-const LARGE_KEY: KeyStyle = { height: 40, frontHeight: 5, nameScale: 2 };
+const LARGE_KEY: KeyStyle = { height: 34, frontHeight: 4, nameScale: 2 };
 const KEY_MARGIN = 8;
 const KEY_BORDER = 1;
 /** What the name of a key leaves free on both sides together. */
@@ -137,7 +138,12 @@ export default class LoadingScreen {
     this.#drawLogo();
 
     for (const [index, card] of KEY_CARDS.entries()) {
-      this.#drawCard(card, GRID_X + (index % COLUMNS) * (CARD_WIDTH + CARD_GAP), GRID_Y + Math.floor(index / COLUMNS) * (CARD_HEIGHT + CARD_GAP));
+      const row = Math.floor(index / COLUMNS);
+      const cardsInRow = Math.min(COLUMNS, KEY_CARDS.length - row * COLUMNS);
+      const rowWidth = cardsInRow * (CARD_WIDTH + CARD_GAP) - CARD_GAP;
+
+      // the last row is in the middle when it is not full
+      this.#drawCard(card, MenuCommon.centerX(0, VIEWPORT_WIDTH, rowWidth) + (index % COLUMNS) * (CARD_WIDTH + CARD_GAP), GRID_Y + row * (CARD_HEIGHT + CARD_GAP));
     }
 
     this.#drawBasicKeys();

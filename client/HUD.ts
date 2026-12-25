@@ -1,6 +1,7 @@
 import { serializableObject } from '../../id1/helper/MiscHelpers.ts';
 import type { ClientEdict, ClientEngineAPI, ClientSerializableType, PostProcessStack } from '../../../shared/GameInterfaces.ts';
 
+import { voiceStatus } from '../../../shared/Defs.ts';
 import Q from '../../../shared/Q.ts';
 import Vector from '../../../shared/Vector.ts';
 
@@ -206,8 +207,25 @@ export default class HellwaveHUD extends Q1HUD {
       this.#killStreak.draw();
     }
 
+    if (this.#isOnlyHeardByTheDead()) {
+      const message = 'Only spectators can hear you';
+
+      this.sbar.drawString(this.sbar.alignCenterHorizontally(16 * message.length), -80, message, 2.0, new Vector(1.0, 0.7, 0.3));
+    }
+
     this.#buyMenu.tick(this.engine.Time.game);
     this.#drawPlayerNames();
+  }
+
+  /**
+   * The client's side of `ServerGameAPI.getVoiceReach()`.
+   * @returns Whether the player is talking while those who play cannot hear them.
+   */
+  #isOnlyHeardByTheDead(): boolean {
+    const { health, spectating } = this.game.clientdata;
+    const isOver = this.stats!.phase === phases.gameover || this.stats!.phase === phases.victory;
+
+    return this.engine.Voice.status === voiceStatus.talking && (spectating || health <= 0) && !isOver;
   }
 
   /** @returns False when the player is out of the fight, or something else is in the middle of the screen. */

@@ -18,6 +18,7 @@ const DEFAULT_KEYS: Readonly<Record<string, readonly string[]>> = {
   'impulse 12': ['q'],
   'impulse 10': ['/', '0', 'e'],
   'invite': ['F7'],
+  '+voip': ['g'],
   '+forward': ['UPARROW', 'w'],
   '+moveleft': [',', 'a'],
   '+back': ['DOWNARROW', 's'],
@@ -76,6 +77,7 @@ void describe('Hellwave loading screen', () => {
       ['Previous weapon', '[Q]'],
       ['Next weapon', '[E]'],
       ['Invite friends', '[F7]'],
+      ['Talk', '[G]'],
     ]);
   });
 

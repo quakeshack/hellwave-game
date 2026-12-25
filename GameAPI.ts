@@ -1,6 +1,6 @@
 import type { Cvar, ServerEdict, ServerEngineAPI } from '../../shared/GameInterfaces.ts';
 
-import { cvarFlags } from '../../shared/Defs.ts';
+import { cvarFlags, voiceReach } from '../../shared/Defs.ts';
 import { TURRET_COMMAND } from './Defs.ts';
 import { entityClasses as id1EntityClasses, ServerGameAPI as id1ServerGameAPI } from '../id1/GameAPI.ts';
 import { featureFlags } from '../id1/featureFlags.ts';
@@ -30,6 +30,7 @@ import { HellwaveSuperspike, WeaponShotgun } from './entity/Weapons.ts';
 import { BuyZoneEntity, BuyZoneShuttersEntity, MonstersSpawnZoneEntity, PlayersSpawnZoneEntity } from './entity/Zones.ts';
 import { clientEdictHandlerClasses } from './client/entity/ClientEdictHandlers.ts';
 import GameManager from './GameManager.ts';
+import { phases } from './Phases.ts';
 import HellwaveStats from './helper/HellwaveStats.ts';
 import { HellwaveYellowLargeFlameLightEntity, HellwaveYellowSmallFlameLightEntity } from './entity/Misc.ts';
 import { HellwaveBossMonsterEntity, HellwaveBossMonsterSpawnMarker } from './entity/BossMonsters.ts';
@@ -216,6 +217,21 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     console.assert(playerEntity instanceof HellwavePlayer);
 
     return name === TURRET_COMMAND && playerEntity.receiveTurretOrder(args);
+  }
+
+  /**
+   * Those who play hear each other wherever they are, whatever the host has set. Those who are out hear everybody, but only
+   * each other can hear them, so that they cannot tell the living what they see. After the end there is nothing left to give away.
+   * @returns How the speaker's voice reaches the listener.
+   */
+  getVoiceReach(speaker: ServerEdict, listener: ServerEdict, _hostReach: voiceReach): voiceReach {
+    const isOver = this.manager.phase === phases.gameover || this.manager.phase === phases.victory;
+
+    if (isOver || (speaker.entity as HellwavePlayer).isPlaying || !(listener.entity as HellwavePlayer).isPlaying) {
+      return voiceReach.global;
+    }
+
+    return voiceReach.none;
   }
 
   static override Init(serverEngineAPI: ServerEngineAPI): void {
