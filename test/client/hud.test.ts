@@ -4,6 +4,8 @@ import { describe, test } from 'node:test';
 import { asClientEngineAPI, createMockClientEngine } from '../../../id1/test/client/fixtures.ts';
 import { createClientdata, createHellwaveGame } from './fixtures.ts';
 
+const { voiceStatus } = await import('../../../../shared/Defs.ts');
+
 await import('../../../id1/GameAPI.ts');
 
 const { clientEvent, clientEventName } = await import('../../Defs.ts');
@@ -105,6 +107,36 @@ void describe('Hellwave HUD', () => {
       engine.drawPics.length = 0;
       hud.draw();
       assert.equal(engine.drawPics.some(({ pic }) => pic.name === 'SCOREBAR'), false);
+    } finally {
+      HellwaveHUD.Shutdown(asClientEngineAPI(engine));
+    }
+  });
+
+  void test('tells a talking player that only spectators hear them, as soon as they are dead and until the game is over', () => {
+    const engine = createMockClientEngine();
+    const isTold = (clientdata: { health?: number; spectating?: boolean }, phase: string): boolean => {
+      const hud = new TestHud(createHellwaveGame(engine, { clientdata: createClientdata(clientdata) }), asClientEngineAPI(engine));
+
+      hud.init();
+      engine.eventBus.publish(clientEventName(clientEvent.STATS_UPDATED), 'phase', phase);
+      engine.drawStrings.length = 0;
+      hud.draw();
+
+      return engine.drawStrings.some(({ text }) => text === 'Only spectators can hear you');
+    };
+
+    HellwaveHUD.Init(asClientEngineAPI(engine));
+
+    try {
+      engine.Voice.status = voiceStatus.talking;
+      assert.equal(isTold({ spectating: true }, phases.normal), true);
+      assert.equal(isTold({ health: -5 }, phases.normal), true);
+      assert.equal(isTold({}, phases.normal), false);
+      assert.equal(isTold({ spectating: true }, phases.gameover), false);
+      assert.equal(isTold({ spectating: true }, phases.victory), false);
+
+      engine.Voice.status = voiceStatus.ready;
+      assert.equal(isTold({ spectating: true }, phases.normal), false);
     } finally {
       HellwaveHUD.Shutdown(asClientEngineAPI(engine));
     }

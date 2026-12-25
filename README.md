@@ -8,7 +8,25 @@ This mod is a PVE co-op game similiar to titles like Killing Floor. You have to 
 
 ## Keys
 
-The keys Hellwave adds to Quake's are in `client.cfg` of the game data. The loading screen explains them with the key each one is bound to at that moment, next to the ones to move, jump and attack and a random tip ([client/LoadingTips.ts](client/LoadingTips.ts)), and "Customize controls" in the options changes them. A new one goes into all three: `client.cfg`, and the rows and cards in [client/KeyBindings.ts](client/KeyBindings.ts) and [client/LoadingScreen.ts](client/LoadingScreen.ts).
+The keys Hellwave adds to Quake's are in `client.cfg` of the game data. The loading screen explains them with the key each one is bound to at that moment, next to the ones to move, jump, attack and talk and a random tip ([client/LoadingTips.ts](client/LoadingTips.ts)), and "Customize controls" in the options changes them. A new one goes into all three: `client.cfg`, and the rows and cards in [client/KeyBindings.ts](client/KeyBindings.ts) and [client/LoadingScreen.ts](client/LoadingScreen.ts).
+
+## Voice chat
+
+Hold `g` (`+voip`) and talk. Who hears you depends on whether you are still in the fight, wherever you are on the map:
+
+| | Heard by those who play | Heard by the dead and the spectators |
+| - | - | - |
+| You play | yes | yes |
+| You are dead or a spectator | no | yes |
+
+So those who are out hear everything, but cannot tell the others where the last monster hides. "Only spectators can hear you" on the screen says so while they talk. When the game is won or lost, everybody hears everybody until the next map.
+
+- **Dead** counts from the moment you die, in the middle of a word if need be.
+- **The host cannot change it:** `sv_voip_proximity` does nothing here. `sv_voip 0` switches voice chat off.
+- **Who is talking** is listed at the right edge of the screen, and a red microphone at the left edge says that you are.
+- **Settings** are in the options under "Voice chat". There is more in the engine's `docs/voice-chat.md`.
+
+The rule is `getVoiceReach()` in [GameAPI.ts](GameAPI.ts). [client/HUD.ts](client/HUD.ts) repeats it for the line on the screen.
 
 ## Buy menu
 

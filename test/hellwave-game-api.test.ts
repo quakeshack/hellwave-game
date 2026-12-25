@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import Cvar from '../../../engine/common/Cvar.ts';
+import { voiceReach } from '../../../shared/Defs.ts';
 import type { CvarOptions } from '../../../shared/GameInterfaces.ts';
 import type EntityRegistry from '../../id1/helper/Registry.ts';
 import { createMutableCvarStub } from '../../../../test/support/cvarStub.ts';
@@ -15,6 +16,8 @@ const { ServerGameAPI } = await import('../GameAPI.ts');
 const hellwaveManagerModule = await import('../GameManager.ts');
 const hellwavePlayerModule = await import('../entity/Player.ts');
 const hellwaveStatsModule = await import('../helper/HellwaveStats.ts');
+
+const { phases } = await import('../Phases.ts');
 
 const GameManager = hellwaveManagerModule.default;
 const HellwavePlayer = hellwavePlayerModule.default;
@@ -252,6 +255,53 @@ void describe('Hellwave ServerGameAPI lifecycle', () => {
       ['manager.disconnected', playerEntity],
       ['manager.begin', playerEntity],
     ]);
+  });
+});
+
+void describe('Hellwave voice chat', () => {
+  const edictOf = (state: { health: number; spectating: boolean }) => Object.assign(createInertEdict(), { entity: createPlayerStub(state) });
+
+  const playing = edictOf({ health: 1, spectating: false });
+  const otherPlaying = edictOf({ health: 100, spectating: false });
+  /** Lies on the floor and has not become a spectator yet. */
+  const dead = edictOf({ health: -20, spectating: false });
+  /** A spectator has full health. */
+  const spectator = edictOf({ health: 100, spectating: true });
+
+  void test('those who are out hear everybody, those who play only each other', () => {
+    const gameAPI = new ServerGameAPI(createMockServerEngine());
+
+    for (const phase of [phases.waiting, phases.quiet, phases.normal, phases.action, phases.bossfight]) {
+      gameAPI.manager.phase = phase;
+
+      assert.equal(gameAPI.getVoiceReach(playing, otherPlaying, voiceReach.global), voiceReach.global, phase);
+
+      for (const out of [dead, spectator]) {
+        assert.equal(gameAPI.getVoiceReach(playing, out, voiceReach.global), voiceReach.global, phase);
+        assert.equal(gameAPI.getVoiceReach(out, playing, voiceReach.global), voiceReach.none, phase);
+      }
+
+      assert.equal(gameAPI.getVoiceReach(dead, spectator, voiceReach.global), voiceReach.global, phase);
+      assert.equal(gameAPI.getVoiceReach(spectator, dead, voiceReach.global), voiceReach.global, phase);
+    }
+  });
+
+  void test('everybody hears everybody once the game is won or lost', () => {
+    const gameAPI = new ServerGameAPI(createMockServerEngine());
+
+    for (const phase of [phases.gameover, phases.victory]) {
+      gameAPI.manager.phase = phase;
+
+      assert.equal(gameAPI.getVoiceReach(dead, playing, voiceReach.global), voiceReach.global, phase);
+      assert.equal(gameAPI.getVoiceReach(spectator, playing, voiceReach.global), voiceReach.global, phase);
+    }
+  });
+
+  void test('the host cannot make it proximity', () => {
+    const gameAPI = new ServerGameAPI(createMockServerEngine());
+
+    assert.equal(gameAPI.getVoiceReach(playing, otherPlaying, voiceReach.proximity), voiceReach.global);
+    assert.equal(gameAPI.getVoiceReach(spectator, playing, voiceReach.proximity), voiceReach.none);
   });
 });
 

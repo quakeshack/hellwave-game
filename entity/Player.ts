@@ -343,6 +343,11 @@ export default class HellwavePlayer extends PlayerEntity {
     this.money = 1000;
   }
 
+  /** @returns Whether the player is in the fight. One who has died is out of it, also before they become a spectator. */
+  get isPlaying(): boolean {
+    return this.health > 0 && !this.spectating;
+  }
+
   protected _spectate(): void {
     const origin = this.origin.copy();
     const angles = this.angles.copy();

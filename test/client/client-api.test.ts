@@ -187,7 +187,7 @@ void describe('Hellwave client API', () => {
     // plans/hellwave-menu-asset-cleanup.md.
     assert.deepEqual(
       [...pages.keys()].sort(),
-      ['alert', 'hellwave_newgame', 'hellwave_newgame_settings', 'hellwave_profile', 'keys', 'main', 'options', 'quit'],
+      ['alert', 'hellwave_newgame', 'hellwave_newgame_settings', 'hellwave_profile', 'keys', 'main', 'options', 'quit', 'voice'],
     );
 
     engine.Menu.Push('main');

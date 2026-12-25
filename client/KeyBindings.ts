@@ -11,6 +11,7 @@ export const keyCommands = Object.freeze({
   previousWeapon: 'impulse 12',
   nextWeapon: 'impulse 10',
   inviteFriends: 'invite',
+  talk: '+voip',
 });
 
 /** What puts the default keys back: Quake's, then Hellwave's on top. `better-quake.rc` starts the game with the same two. */
@@ -28,6 +29,7 @@ export const KEY_BINDING_ROWS: readonly KeyBindingRow[] = [
   [keyCommands.buyMenu, 'buy menu'],
   [keyCommands.dropMoney, 'drop money'],
   [keyCommands.inviteFriends, 'invite friends'],
+  [keyCommands.talk, 'talk (hold)'],
   ['+jump', 'jump / swim up'],
   ['+forward', 'walk forward'],
   ['+back', 'backpedal'],
