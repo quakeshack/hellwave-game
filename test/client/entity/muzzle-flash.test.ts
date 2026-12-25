@@ -9,6 +9,8 @@ import { asClientEngineAPI } from '../../../../id1/test/client/fixtures.ts';
 
 await import('../../../../id1/GameAPI.ts');
 
+const { TurretGunEntity } = await import('../../../entity/Turret.ts');
+const { TurretGunClientEdictHandler } = await import('../../../client/entity/TurretGun.ts');
 const { HeldWeaponEntity } = await import('../../../entity/HeldWeapons.ts');
 const { MuzzleFlashClientEdictHandler, muzzleFlashFamilies } = await import('../../../client/entity/MuzzleFlash.ts');
 const { HellwavePlayerClientEdictHandler } = await import('../../../client/entity/Player.ts');
@@ -31,6 +33,8 @@ interface FlashStub {
 function createEngine(state: { time?: number; duration?: number } = {}) {
   const flashes: FlashStub[] = [];
   const models: string[] = [];
+  /** The number of the entity of every light that was asked for. */
+  const lights: number[] = [];
   const clock = { local: state.time ?? 100, frame: 0.016 };
   const engine = createInertEngineApi({
     Time: clock,
@@ -68,13 +72,17 @@ function createEngine(state: { time?: number; duration?: number } = {}) {
       }
     },
     GetMuzzleFlashOrigin: () => false,
-    AllocateDynamicLight: () => ({ origin: new Vector(), color: new Vector(), radius: 0, die: 0, minlight: 0 }),
+    AllocateDynamicLight: (num: number) => {
+      lights.push(num);
+
+      return { origin: new Vector(), color: new Vector(), radius: 0, die: 0, minlight: 0 };
+    },
     SetEntityJointAngles: () => false,
     SetEntityPitchesBody: () => {},
   });
   const entities: ClientEdict[] = [];
 
-  return { engine: asClientEngineAPI(engine), flashes, models, clock, entities };
+  return { engine: asClientEngineAPI(engine), flashes, models, lights, clock, entities };
 }
 
 /**
@@ -202,6 +210,9 @@ void describe('HellwavePlayerClientEdictHandler', () => {
   function createPlayerWithGun() {
     const setup = createEngine();
     const player = new ClientEdict(1);
+    player.origin.clear();
+    player.angles.clear();
+    player.lerp.angles.clear();
     player.effects = 0;
     const axe = createEntity('progs/p_axe.iqm', player);
     const gun = createEntity('progs/p_rock2.iqm', player);
@@ -352,3 +363,36 @@ void describe('HellwavePlayerClientEdictHandler', () => {
   });
 });
 
+void describe('TurretGunClientEdictHandler', () => {
+  /** @returns The gun of a turret with its handler, which has seen a frame already. */
+  function createGun() {
+    const setup = createEngine();
+    const gun = createEntity(TurretGunEntity._model);
+    gun.effects = 0;
+    const handler = new TurretGunClientEdictHandler(gun, setup.engine);
+    handler.emit();
+
+    return { ...setup, gun, handler };
+  }
+
+  void test('every shot has one flash on the muzzle and a light, also when the bit is clear again by the time a frame is drawn', () => {
+    const { flashes, lights, gun, clock, handler } = createGun();
+    assert.deepEqual([flashes.length, lights.length], [0, 0]);
+
+    for (let shot = 1; shot <= 3; shot++) {
+      gun.muzzleFlashCount++;
+      gun.muzzleFlashTime = clock.local;
+      handler.emit();
+      handler.emit(); // the next frame, without a shot
+
+      assert.deepEqual([flashes.length, lights.length], [shot, shot]);
+      assert.deepEqual(flashes.at(-1)!.attachedTo, { parent: gun, tag: 'tag_flash' });
+      clock.local += 0.2;
+    }
+  });
+
+  void test('is the handler of the entity the server sends', () => {
+    assert.equal(TurretGunClientEdictHandler.classname, TurretGunEntity.classname);
+    assert.ok(clientEdictHandlerClasses.includes(TurretGunClientEdictHandler));
+  });
+});

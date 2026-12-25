@@ -42,6 +42,7 @@ function createStaticCvars(overrides: Partial<Record<keyof StaticCvars, Cvar>> =
     quiettime: createMutableCvarStub(15),
     normaltime: createMutableCvarStub(90),
     maxmonstersalive: createMutableCvarStub(20),
+    turrets: createMutableCvarStub(2),
     debug_spawnpoints: createMutableCvarStub(0),
     ...overrides,
   } as Record<keyof StaticCvars, Cvar>;

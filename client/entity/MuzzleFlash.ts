@@ -9,7 +9,7 @@ const FLASH_TAG = 'tag_flash';
 const VARIANTS = 3;
 
 /**
- * Which flash a held weapon gets: the family of GIFs in `gfx/muzzle_flash/`, by the name of the weapon's model. The axe has none.
+ * Which flash a weapon gets: the family of GIFs in `gfx/muzzle_flash/`, by the name of the weapon's model. The axe has none.
  * A weapon model that is not listed gets no flash sprite, only the light.
  */
 export const muzzleFlashFamilies: Readonly<Record<string, string>> = {
@@ -28,6 +28,8 @@ export const muzzleFlashFamilies: Readonly<Record<string, string>> = {
   'progs/p_rock.iqm': 'star_rifle',
   'progs/p_rock2.iqm': 'star_shotgun',
   'progs/p_light.iqm': 'energy_plasma',
+  // the gun of a turret
+  'progs/turret_gun.iqm': 'star_rifle',
 };
 
 /**
@@ -41,7 +43,7 @@ function flashModelName(family: string, variant: number): string {
 
 /**
  * The flash sprite at the muzzle of a weapon: a short additive animation on the weapon's `tag_flash`, which plays once and removes
- * itself. It is made by `HellwavePlayerClientEdictHandler` when a player fires, and exists on this client only.
+ * itself. It is made by `HellwavePlayerClientEdictHandler` when a player fires and by `TurretGunClientEdictHandler` when a turret does, and exists on this client only.
  */
 export class MuzzleFlashClientEdictHandler extends BaseClientEdictHandler {
   static readonly classname = 'hellwave_muzzleflash';
@@ -59,7 +61,7 @@ export class MuzzleFlashClientEdictHandler extends BaseClientEdictHandler {
   /**
    * Puts a flash on a weapon.
    * @param engine The client engine API.
-   * @param weapon The entity of the weapon in the player's hand.
+   * @param weapon The entity of the weapon.
    * @returns `false` when the weapon's model has no flash.
    */
   static spawnOn(engine: ClientEngineAPI, weapon: ClientEdict): boolean {

@@ -18,3 +18,35 @@ The menu is a grid of nine cards. Buy with the keys `1` to `9`, a click, or the 
 - **OWNED:** you have the weapon already, buying it again refills its ammo.
 
 What is sold, what it costs and what you get is in `buyMenuItems` in [entity/Player.ts](entity/Player.ts), where a card also gets its model from. The pages of the menu are in [client/menu](client/menu).
+
+## Turrets
+
+A turret shoots nails at the nearest monster it can see. Hold `x` (`+hw_turret`) to see where it would stand, and let go to build it there, at any time, also in the middle of a wave. It costs Q5000 and needs three seconds before it shoots.
+
+While you hold the key, a see-through turret stands on the floor ahead of you, with the price below the crosshair. It is green where it can be built. Where it cannot it is red, or not there at all, and the line says why; letting go does nothing then. In front of a wall it comes closer to you, as long as it fits between the two of you. To change your mind, look up steeply and let go. A quick tap builds at once.
+
+- **How many:** two per player. The server changes that with `hw_turrets` (0 to 8, 0 turns turrets off).
+- **What it earns:** a quarter of the damage it deals, so Q10 for 40 points, paid to its builder about once a second. A kill counts as a frag for the builder, but without the Q100 for a kill by hand.
+- **What it takes:** 500 points of damage, from monsters and from players: whoever shoots it damages it, whether it is theirs or not. Its own nails hurt neither players nor turrets. It is solid. It does not shoot while a player is in the line of fire. Monsters turn on it when it hits them, or when it blocks their way.
+- **Selling:** look at your own turret from close by and hold `x`: the line says what you get, letting go sells it. It pays half of the price, less when it is damaged: Q2500 for a sound one, Q1250 at half health. During the three seconds of the set-up you get everything back. In the first second it cannot be sold, so that a double press does not take it away.
+- **Repairs:** hit it with the axe. Every hit gives back 25 points for Q125, the last one only what is missing. Everybody can repair every turret and pays for it, also while it is under attack. A destroyed one cannot be repaired.
+- **How it is doing:** below three quarters of its health it smokes, more and more, and below a fifth it burns. Within 256 units a label above it shows a bar with the health and whose turret it is, for everybody.
+
+It cannot be built without firm and roughly level ground (a step of 18 units is fine; a lift or a door is not), where a wall leaves no room for it, in a liquid, where something stands, near the places where monsters arrive, or in the shop. The game says which of these it is.
+
+The numbers are in `turretRules` in [entity/Turret.ts](entity/Turret.ts), and the rules that are easy to break in [docs/turrets.md](docs/turrets.md).
+
+## For mappers
+
+Entities that Hellwave adds are described in a `QUAKED` comment above their class in [entity](entity).
+
+**`prop_smoke`** lets smoke rise from a point, the same as from a damaged turret. A trigger that targets it switches it off and on. It has no sound.
+
+| Key | Default | |
+| - | - | - |
+| `rate` | 5 | puffs a second, 20 at the most |
+| `alpha` | 0.8 | how dense a puff is, 0 to 1 |
+| `speed` | 24 | how fast it rises, in units a second. A puff lasts about 1.8 seconds, so it gets about 40 units high, and 100 with a speed of 60 |
+| `spawnflags` | 0 | 1: starts switched off |
+
+The smoke is lit by the map, so in a very dark place it can hardly be seen. A puff is about 40 units wide in the end.
