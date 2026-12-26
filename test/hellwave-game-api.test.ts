@@ -316,3 +316,28 @@ void describe('Hellwave link boxes', () => {
     assert.equal(new HellwaveBackpackEntity(null, game).linkPadding, null);
   });
 });
+
+void describe('Hellwave ServerGameAPI.Init', () => {
+  void test('readies the states and model data of the classes Hellwave adds, not only those of id1', (t) => {
+    const originalCvars = ServerGameAPI._cvars;
+    const engine = createInertEngineApi({
+      RegisterCvar: () => createMutableCvarStub(0),
+    });
+    const readied: unknown[] = [];
+
+    // id1's Init readies id1's own registry and registers id1's variables; that part is id1's business here
+    t.mock.method(Id1ServerGameAPI, 'Init', () => {});
+    t.mock.method(ServerGameAPI._entityRegistry, 'initializeAll', (engineAPI: unknown) => {
+      readied.push(engineAPI);
+    });
+
+    try {
+      ServerGameAPI._cvars = { ...originalCvars };
+      ServerGameAPI.Init(engine);
+    } finally {
+      ServerGameAPI._cvars = originalCvars;
+    }
+
+    assert.deepEqual(readied, [engine]);
+  });
+});

@@ -34,6 +34,7 @@ import { phases } from './Phases.ts';
 import HellwaveStats from './helper/HellwaveStats.ts';
 import { HellwaveYellowLargeFlameLightEntity, HellwaveYellowSmallFlameLightEntity } from './entity/Misc.ts';
 import { HellwaveBossMonsterEntity, HellwaveBossMonsterSpawnMarker } from './entity/BossMonsters.ts';
+import { doomMonsterClasses, HellwaveDoomDemonMonster } from './entity/DoomMonsters.ts';
 
 interface HellwaveCvarMap extends Record<keyof typeof id1ServerGameAPI._cvars, Cvar | null> {
   rounds: Cvar | null;
@@ -45,6 +46,7 @@ interface HellwaveCvarMap extends Record<keyof typeof id1ServerGameAPI._cvars, C
   maxmonstersalive: Cvar | null;
   turrets: Cvar | null;
   debug_spawnpoints: Cvar | null;
+  doommonsters: Cvar | null;
 }
 
 // Enable some features that stray from the original vanilla behavior.
@@ -87,6 +89,7 @@ const entityClasses = [
   WeaponShotgun,
   HellwaveYellowLargeFlameLightEntity,
   HellwaveYellowSmallFlameLightEntity,
+  HellwaveDoomDemonMonster,
 ] satisfies readonly EntityClass[];
 
 @serializableObject
@@ -107,6 +110,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     maxmonstersalive: null,
     turrets: null,
     debug_spawnpoints: null,
+    doommonsters: null,
   };
 
   /** Hellwave round and spawn manager serialized with the game state. */
@@ -161,12 +165,25 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     return debugSpawnPoints?.value ?? 0;
   }
 
+  /**
+   * @returns Whether the monsters converted from Doom are loaded, read when the map starts.
+   */
+  get doommonsters(): boolean {
+    const doommonsters = HellwaveServerGameAPI._cvars.doommonsters;
+    return (doommonsters?.value ?? 0) !== 0;
+  }
+
   override _precacheResources(): void {
     super._precacheResources();
 
     // We almost spawn all entities dynamically, so force a precache for all relevant classes.
     for (const entityClass of HellwaveServerGameAPI._entityRegistry.iterateAll()) {
       if (entityClass.classname.startsWith('item_key')) {
+        continue;
+      }
+
+      // their files are converted from a Doom WAD and not shipped, so a map without them must not ask for them
+      if (!this.doommonsters && (doomMonsterClasses as readonly EntityClass[]).includes(entityClass)) {
         continue;
       }
 
@@ -237,6 +254,9 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
   static override Init(serverEngineAPI: ServerEngineAPI): void {
     id1ServerGameAPI.Init(serverEngineAPI);
 
+    // id1's Init readies id1's registry; the states and model data of the classes Hellwave adds are readied by this one
+    this._entityRegistry.initializeAll(serverEngineAPI);
+
     Object.assign(this._cvars, id1ServerGameAPI._cvars);
 
     this._cvars.rounds = serverEngineAPI.RegisterCvar('hw_rounds', '10', cvarFlags.SERVER | cvarFlags.LATCH, 'Number of rounds to play in a map.', { min: 1, max: 12, integer: true });
@@ -248,6 +268,7 @@ class HellwaveServerGameAPI extends id1ServerGameAPI {
     this._cvars.maxmonstersalive = serverEngineAPI.RegisterCvar('hw_monsters_alive', '20', 0, 'Maximum number of monsters alive at a time per player. 0 = no limit.');
     this._cvars.turrets = serverEngineAPI.RegisterCvar('hw_turrets', '2', cvarFlags.SERVER, 'How many turrets each player can have at a time. 0 turns turrets off. Turrets that stand already stay when it is lowered.', { min: 0, max: 8, integer: true });
     this._cvars.debug_spawnpoints = serverEngineAPI.RegisterCvar('hw_debug_spawnpoints', '0', cvarFlags.CHEAT, 'If set to 1, spawn points will be visualized with debug markers.');
+    this._cvars.doommonsters = serverEngineAPI.RegisterCvar('hw_doom_monsters', '0', 0, 'If set to 1, the map loads the monsters from Doom (monster_doom_demon). They need the files converted from a Doom WAD in progs/doom/ and sound/doom/, which are not shipped. Must be set before the map starts.');
   }
 
   /**

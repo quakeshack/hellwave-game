@@ -98,3 +98,17 @@ them from `entities.def` in the game data, which is made from these comments (`s
 | `spawnflags` | 0 | 1: starts switched off |
 
 The smoke is lit by the map, so in a very dark place it can hardly be seen. A puff is about 40 units wide in the end.
+
+## Monsters from Doom
+
+`monster_doom_demon` is Doom's demon ("pinky"), drawn with Doom's own sprites in their 8 rotations and timed after
+Doom's state table (`entity/DoomMonsters.ts`). Doom's art and sounds are id Software's and are not shipped here, so:
+
+- **It is off by default.** `hw_doom_monsters 1` before the map starts makes the map load it; with 0 the map does not
+  ask for its files, and a demon that is spawned anyway removes itself with a console warning. It is in no wave yet:
+  it spawns through `SpawnEntity('monster_doom_demon', ...)`.
+- **Its files are converted from a Doom WAD** into the game directory: `progs/doom/sarg.aseprite` with its settings
+  file `progs/doom/sarg.aseprite.json`, and `sound/doom/sgtsit.wav`, `sgtatk.wav`, `dmpain.wav`, `sgtdth.wav`,
+  `dmact.wav`. The sprite's sequences are, in this order, `idle`, `walk`, `attack`, `pain` (8 rotations each), `death`
+  and `dead` (`DoomDemonSequence`), and its origin sits 24 units above the feet, where a Quake monster has it. The
+  converter that writes them is planned in the engine's `plans/doom-style-sprite-rotations.md` (Phase 3).
